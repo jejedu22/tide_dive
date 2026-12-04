@@ -498,6 +498,8 @@ class UserUpdate(_ProfileValidators):
     must_change_password: bool | None = None
     is_admin: bool | None = None
     structure_id: int | None = None
+    # super administrateur : changement de structure — le compte quitte celle-ci une fois rattaché à structure_id
+    leave_structure_id: int | None = None
     role: Role | None = None
     profiles: list[str] | None = None  # remplace les profils ; absent : inchangés
 
@@ -953,6 +955,14 @@ def admin_update_user(user_id: int, body: UserUpdate, actor: CurrentManager):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pour retirer un compte d'une structure, utilisez la suppression (DELETE avec structure_id)")
     if "structure_id" in sent:
         _check_structure_exists(body.structure_id)
+    leave = body.leave_structure_id
+    if leave is not None:
+        if not actor["is_admin"]:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul un super administrateur peut changer la structure d'un compte")
+        if "structure_id" not in sent or leave == body.structure_id:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choisissez la nouvelle structure (structure_id)")
+        if db.get_membership(user_id, leave) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Ce compte n'est pas membre de la structure à quitter")
 
     target = target_or_404(actor, user_id, body.structure_id if "structure_id" in sent else None)
     is_self = target["id"] == actor["id"]
@@ -1024,6 +1034,11 @@ def admin_update_user(user_id: int, body: UserUpdate, actor: CurrentManager):
             db.set_membership_role(user_id, sid, new_role)
         if new_profiles is not None:
             db.set_user_profiles(user_id, sid, new_profiles)
+    if leave is not None:
+        # changement de structure : rôle, profils et inscriptions de l'ancienne disparaissent (comme « Retirer de la
+        # structure »), la nouvelle devient sa structure par défaut
+        db.remove_membership(user_id, leave)
+        db.set_default_structure(user_id, sid)
     return _public_user(db.get_user(user_id, sid))
 
 
