@@ -219,6 +219,7 @@ from .db_memberships import (  # noqa: F401
     add_membership,
     set_membership_role,
     remove_membership,
+    set_default_structure,
     set_active_structure,
     create_invitation,
     list_invitations,

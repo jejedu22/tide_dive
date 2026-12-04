@@ -3579,7 +3579,12 @@ function editUser(user) {
       <label>Nom <input name="last_name" maxlength="60" required value="${esc(user.last_name ?? "")}"${shared ? " disabled" : ""}></label>
       <label>Adresse e-mail <input name="email" type="email" maxlength="254" required value="${esc(user.email ?? "")}"${shared ? " disabled" : ""}></label>
       <label>Téléphone <input name="phone" type="tel" maxlength="30" value="${esc(user.phone ?? "")}"${shared ? " disabled" : ""}></label>
-      ${sup ? `<label>Structure (rôle et profils) <select name="structure_id">${structOpts}</select></label>` : ""}
+      ${sup ? `<label>Structure (rôle et profils) <select name="structure_id">${structOpts}</select></label>
+      ${user.structure ? `<fieldset class="profiles-field move-choice" hidden><legend>Autre structure choisie</legend>
+        <label class="check"><input type="radio" name="move" value="move" checked> Changer de structure : quitter « ${esc(user.structure.name)} »</label>
+        <label class="check"><input type="radio" name="move" value="add"> Ajouter à cette structure (reste aussi dans « ${esc(user.structure.name)} »)</label>
+        <p class="dialog-hint">Changer de structure retire le rôle, les profils et les inscriptions de « ${esc(user.structure.name)} ».</p>
+      </fieldset>` : ""}` : ""}
       <label>Rôle dans la structure <select name="role"${self && !sup ? " disabled" : ""}>${roleOpts}</select></label>
       ${sup ? `<label class="check"><input type="checkbox" name="is_admin"${user.is_admin ? " checked" : ""}${self ? " disabled" : ""}> Super administrateur</label>` : ""}
       ${profileCatalog.length ? `<fieldset class="profiles-field"><legend>Profils</legend>${profileChoices(user.profiles)}</fieldset>` : ""}
@@ -3598,6 +3603,10 @@ function editUser(user) {
       if (profileCatalog.length && !noStructure) body.profiles = checkedProfiles(f);
       if (sup) {
         if (!noStructure) body.structure_id = Number(f.structure_id.value);
+        // autre structure que l'actuelle : changement (le compte quitte l'actuelle) ou ajout
+        if (!noStructure && user.structure && body.structure_id !== user.structure.id && f.move?.value === "move") {
+          body.leave_structure_id = user.structure.id;
+        }
         if (!self) body.is_admin = f.is_admin.checked;
       }
       await Session.api(`/api/admin/users/${user.id}`, { method: "PATCH", body });
@@ -3607,7 +3616,11 @@ function editUser(user) {
   });
   form.noValidate = true;
   if (sup) {
-    const sync = () => { form.role.disabled = form.structure_id.value === ""; };
+    const sync = () => {
+      form.role.disabled = form.structure_id.value === "";
+      const choice = form.querySelector(".move-choice");
+      if (choice) choice.hidden = !form.structure_id.value || Number(form.structure_id.value) === user.structure?.id;
+    };
     form.structure_id.addEventListener("change", sync);
     sync();
   }

@@ -128,6 +128,16 @@ def remove_membership(user_id: int, structure_id: int) -> None:
         _sync_default(conn, user_id)
 
 
+def set_default_structure(user_id: int, structure_id: int) -> None:
+    """Fait d'une structure dont le compte est membre sa structure par défaut (changement de structure)."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT role FROM memberships WHERE user_id = ? AND structure_id = ?",
+                           (user_id, structure_id)).fetchone()
+        if row is not None:
+            conn.execute("UPDATE users SET structure_id = ?, structure_role = ? WHERE id = ?",
+                         (structure_id, row["role"], user_id))
+
+
 def set_active_structure(token_hash: str, user_id: int, structure_id: int | None) -> bool:
     """Change la structure active de CETTE session (et la structure par défaut du compte, pour les
     prochaines). Refusé (False) si le compte n'y a pas accès : ni membre, ni super administrateur.

@@ -316,3 +316,40 @@ def test_retirer_une_structure_par_patch_est_refuse(client, make_user, clubs):
     uid = _member(make_user, "alice", a)
     login(client, "root")
     assert client.patch(f"/api/admin/users/{uid}", json={"structure_id": None}).status_code == 422
+
+
+def test_super_admin_change_la_structure_d_un_compte(client, make_user, clubs):
+    a, b = clubs
+    make_user("root", is_admin=True)
+    uid = _member(make_user, "alice", a, "manager")
+    login(client, "root")
+    r = client.patch(f"/api/admin/users/{uid}", json={"structure_id": b, "role": "viewer", "leave_structure_id": a})
+    assert r.status_code == 200, r.text
+    assert db.get_membership(uid, a) is None and db.get_membership(uid, b)["role"] == "viewer"
+    u = db.get_user(uid)
+    assert u["structure_id"] == b and u["structure_role"] == "viewer"
+    assert r.json()["structure"]["id"] == b
+
+
+def test_changement_de_structure_controles(client, make_user, clubs, make_structure):
+    a, b = clubs
+    c = make_structure("Club C")
+    make_user("root", is_admin=True)
+    uid = _member(make_user, "alice", a)
+    login(client, "root")
+    # sans nouvelle structure, ou vers la même
+    assert client.patch(f"/api/admin/users/{uid}", json={"leave_structure_id": a}).status_code == 422
+    assert client.patch(f"/api/admin/users/{uid}", json={"structure_id": a, "leave_structure_id": a}).status_code == 422
+    # structure à quitter dont le compte n'est pas membre
+    assert client.patch(f"/api/admin/users/{uid}", json={"structure_id": b, "leave_structure_id": c}).status_code == 422
+    assert db.get_membership(uid, b) is None
+
+
+def test_changement_de_structure_reserve_au_super_admin(client, make_user, clubs):
+    a, b = clubs
+    _member(make_user, "chef", a, "manager")
+    uid = _member(make_user, "alice", a)
+    login(client, "chef")
+    r = client.patch(f"/api/admin/users/{uid}", json={"structure_id": b, "leave_structure_id": a})
+    assert r.status_code in (403, 422)
+    assert db.get_membership(uid, a) is not None
