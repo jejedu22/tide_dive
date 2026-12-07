@@ -1,4 +1,6 @@
 fastapi==0.142.*
+# 1.46.0 casse FastAPI (get_logger : TypeError, toutes les requêtes en 500) ; corrigé en 1.46.1
+opentelemetry-api>=1.44,!=1.46.0
 uvicorn[standard]==0.32.*
 pyTMD==3.0.*
 astral==3.2
