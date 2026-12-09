@@ -188,6 +188,8 @@ from .db_users import (  # noqa: F401
     _previewed,
     _SESSION_STRUCTURE,
     set_session_preview,
+    get_session_owner,
+    set_impersonation,
     set_super_mode,
     delete_session,
     delete_other_sessions,

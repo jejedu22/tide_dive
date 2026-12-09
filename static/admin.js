@@ -3190,6 +3190,28 @@ function renderBulk() {
   all.indeterminate = !all.checked && [...shownIds].some(id => checkedUsers.has(id));
 }
 
+// « Se connecter en tant que » : un membre en visualisation de la structure ; tout compte non super
+// administrateur pour un super administrateur (l'API revérifie)
+function canImpersonate(u, self) {
+  if (self || u.super_account || u.suspended || !u.structure || Session.user?.preview) return false;
+  return isSuper() || u.role === "viewer";
+}
+
+function impersonate(user) {
+  openDialog({
+    title: `Se connecter en tant que ${user.display_name}`,
+    body: `<p class="dialog-hint">Vous verrez Calendive comme ${esc(user.display_name)} et pourrez agir pour son compte
+      (inscriptions, profil…), dans « ${esc(user.structure.name)} », pendant une heure au plus. Son mot de passe, sa
+      double authentification et ses sessions restent hors de portée. Chaque action est inscrite au journal à votre nom.
+      Un bandeau en haut des pages permet de revenir à votre compte.</p>`,
+    submitLabel: "Se connecter en tant que ce compte",
+    onSubmit: async () => {
+      await Session.api(`/api/admin/users/${user.id}/impersonate`, { method: "POST" });
+      location.href = "/";
+    },
+  });
+}
+
 function renderUsers() {
   const me = Session.user;
   const q = $("users-search").value.trim().toLowerCase();
@@ -3216,6 +3238,7 @@ function renderUsers() {
         <td class="actions">
           <button type="button" class="btn-quiet" data-act="edit">Modifier</button>
           ${self || isShared(u) ? "" : `<button type="button" class="btn-quiet" data-act="password">Mot de passe…</button>`}
+          ${canImpersonate(u, self) ? `<button type="button" class="btn-quiet" data-act="impersonate" title="Voir et utiliser Calendive avec ce compte (l'aider, l'inscrire…), puis revenir au vôtre">Se connecter en tant que…</button>` : ""}
           ${isSuper() ? `<button type="button" class="btn-quiet" data-act="security" title="Suspension, sessions, double authentification, export des données">Sécurité…</button>`
             : `<a class="btn-quiet btn-small" href="/api/admin/users/${u.id}/export" download title="Données du compte (demande d'accès RGPD), en JSON">Exporter</a>`}
           ${self ? "" : deleteButtons(u)}
@@ -3755,6 +3778,9 @@ usersBody.addEventListener("click", async e => {
         return;
       case "edit":
         editUser(user);
+        return;
+      case "impersonate":
+        impersonate(user);
         return;
       case "security":
         accountSecurity(user);

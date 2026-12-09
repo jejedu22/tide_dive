@@ -230,7 +230,7 @@ def public_user(row: sqlite3.Row, *, with_structures: bool = False) -> dict:
     """with_structures : ajoute les structures du compte (pour le sélecteur) et ses invitations en attente.
     Réservé aux vues du compte lui-même ; les listes d'administration s'en passent (une requête par ligne)."""
     out = _public_user_fields(row)
-    if out["preview"]:
+    if out["preview"] or out["impersonation"]:
         # aperçu : le compte vu avec le rôle choisi, sans les structures ni les invitations du super administrateur
         if with_structures:
             out["structures"] = [{"id": out["structure"]["id"], "name": out["structure"]["name"], "role": out["role"]}] \
@@ -308,6 +308,9 @@ def _public_user_fields(row: sqlite3.Row) -> dict:
         "suspended": {"at": row["suspended_at"], "reason": row["suspended_reason"]} if row["suspended_at"] else None,
         # aperçu d'un super administrateur (rôle simulé, lecture seule) : None hors aperçu
         "preview": {"role": row["preview_role"]} if "preview_role" in row.keys() else None,
+        # « se connecter en tant que » (auth.py) : l'administrateur qui agit avec ce compte ; None sinon
+        "impersonation": {"by": row["impersonator_name"], "expires_at": row["impersonation_expires_at"]}
+                         if "impersonator_id" in row.keys() else None,
     }
 
 

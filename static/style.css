@@ -1872,6 +1872,9 @@ section[id] { scroll-margin-top: 1rem; }
 .super-toggle:hover { background: rgba(255, 255, 255, 0.15); }
 .super-toggle.on { background: #c0392b; border: 1px solid #c0392b; font-weight: 700; }
 :root[data-theme="dark"] .super-banner { background: #5a1f17; color: #ffd9d2; }
+/* « Se connecter en tant que » : bandeau de rappel, distinct de l'aperçu et du mode super administrateur */
+.impersonation-banner { background: #fde9b8; color: #5c3b00; }
+:root[data-theme="dark"] .impersonation-banner { background: #4a3500; color: #fde9b8; }
 
 /* --- Ajouter à mon agenda (créneaux choisis) ------------------------- */
 .calendar-dialog { width: min(32rem, calc(100vw - 2rem)); }
