@@ -234,6 +234,20 @@ _TOKEN_FORBIDDEN = ("/api/me/api-tokens", "/api/me/export", "/api/me/sessions", 
 _TOKEN_READ_ONLY = ("/api/me", "/api/auth/")
 
 
+# « Se connecter en tant que » : l'administrateur agit avec le compte du membre, mais jamais sur ce qui
+# n'appartient qu'à son titulaire (mot de passe, double authentification, sessions, jetons, Google, export,
+# liens d'agenda, notifications de ses appareils, invitations), ni sur sa propre session (structure, modes)
+_IMPERSONATION_FORBIDDEN = ("/api/me/password", "/api/me/totp", "/api/me/sessions", "/api/me/api-tokens",
+                            "/api/me/export", "/api/me/calendar-feeds", "/api/me/google", "/api/me/push",
+                            "/api/me/invitations", "/api/me/structure", "/api/me/super-mode", "/api/me/preview",
+                            "/api/auth/google")
+IMPERSONATION_TTL = timedelta(minutes=int(os.environ.get("IMPERSONATION_MINUTES", "60")))
+
+
+def impersonating(user: sqlite3.Row | dict | None) -> bool:
+    return user is not None and "impersonator_id" in user.keys()
+
+
 def via_api_token(user: sqlite3.Row | dict | None) -> bool:
     return user is not None and "api_token_scope" in user.keys()
 
@@ -256,6 +270,16 @@ def current_user(request: Request, user: Annotated[sqlite3.Row | None, Depends(o
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Connexion requise")
     if via_api_token(user):
         _check_api_token(request, user)
+    if impersonating(user):
+        path = request.url.path
+        if path.startswith(_IMPERSONATION_FORBIDDEN) or (path.startswith("/api/admin/users/") and path.endswith("/export")):
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                "Réservé au titulaire du compte : revenez d'abord à votre propre compte")
+        if path == "/api/me/profile" and request.method not in _READ_METHODS and user["structures_count"] > 1:
+            # compte partagé avec d'autres structures : son profil reste à son titulaire (comme dans l'administration)
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                "Compte partagé avec d'autres structures : son profil est réservé à son titulaire")
+        return user   # mot de passe provisoire du membre : c'est à lui de le changer, pas un blocage pour l'administrateur
     if user["must_change_password"] and request.url.path not in _ALLOWED_WHILE_MUST_CHANGE:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Changez d'abord votre mot de passe provisoire",
@@ -794,6 +818,52 @@ def stop_preview(user: CurrentUser, session: SessionCookie = None):
     _real_super_admin(user, session)
     db.set_session_preview(_token_hash(session), user["id"], None)
     return {"user": _public_user(db.get_session_user(_token_hash(session), _iso(_now())), with_structures=True)}
+
+
+@router.post("/admin/users/{user_id}/impersonate")
+def start_impersonation(user_id: int, actor: CurrentManager, session: SessionCookie = None):
+    """Se connecter en tant qu'un membre, pour voir et faire ce qu'il voit et fait (l'aider, l'inscrire…).
+    Administrateur de structure : un membre de sa structure en visualisation (pas un autre administrateur) ;
+    super administrateur (mode activé) : tout compte qui n'est pas super administrateur, administrateurs
+    compris. Propre à CETTE session, limité à la structure et à IMPERSONATION_TTL ; chaque action est inscrite
+    au journal avec le nom de l'administrateur. DELETE /api/me/impersonation rend la session à son titulaire."""
+    if not session or via_api_token(actor) or in_preview(actor) or impersonating(actor):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Impossible depuis cette session")
+    if user_id == actor["id"]:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "C'est déjà votre compte")
+    target = db.get_user(user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte inconnu")
+    if actor["is_admin"]:
+        sid = actor["structure_id"] if actor["structure_id"] and db.get_membership(user_id, actor["structure_id"]) \
+            else target["structure_id"]
+    else:
+        sid = actor["structure_id"]
+    membership = db.get_membership(user_id, sid) if sid is not None else None
+    if membership is None or not can_manage_structure(actor, sid):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte inconnu")
+    if target["is_super_account"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Impossible avec le compte d'un super administrateur")
+    if not actor["is_admin"] and membership["role"] != "viewer":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Impossible avec le compte d'un autre administrateur")
+    if target["suspended_at"]:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte est suspendu")
+    expires = _now() + IMPERSONATION_TTL
+    db.set_impersonation(_token_hash(session), actor["id"], user_id, sid, _iso(expires))
+    return {"user": _public_user(session_user(session), with_structures=True)}
+
+
+@router.delete("/me/impersonation")
+def stop_impersonation(session: SessionCookie = None):
+    """Fin de « en tant que » : la session retrouve son titulaire (l'administrateur), tel qu'il l'avait laissée."""
+    if not session:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Connexion requise")
+    row = db.get_session_owner(_token_hash(session), _iso(_now()))
+    if row is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Connexion requise")
+    db.set_impersonation(_token_hash(session), row["user_id"], None)
+    user = session_user(session)
+    return {"user": _public_user(user, with_structures=True) if user else None}
 
 
 # ---------------------------------------------------------------------------

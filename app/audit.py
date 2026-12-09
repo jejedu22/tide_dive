@@ -66,6 +66,8 @@ LABELS: dict[tuple[str, str], str] = {
     ("PUT", "/api/me/super-mode"): "Mode super administrateur activé ou quitté",
     ("PUT", "/api/me/preview"): "Aperçu d'un autre rôle",
     ("DELETE", "/api/me/preview"): "Fin de l'aperçu",
+    ("POST", "/api/admin/users/{user_id}/impersonate"): "Connexion en tant qu'un membre",
+    ("DELETE", "/api/me/impersonation"): "Retour à son compte (fin de la connexion en tant qu'un membre)",
     ("POST", "/api/admin/users"): "Compte créé",
     ("PATCH", "/api/admin/users/{user_id}"): "Compte modifié",
     ("DELETE", "/api/admin/users/{user_id}"): "Compte supprimé ou retiré de la structure",
@@ -313,8 +315,12 @@ def install(app: FastAPI) -> None:
         action = LABELS.get((request.method, route), f"{request.method} {route}")
         if "api_token_id" in actor.keys():
             action += f" (jeton d'API n° {actor['api_token_id']})"
+        actor_id, actor_name = actor["id"], accounts.display_name(actor)
+        if "impersonator_id" in actor.keys():
+            # « en tant que » : l'auteur est l'administrateur, au nom du membre
+            actor_id, actor_name = actor["impersonator_id"], f"{actor['impersonator_name']} (en tant que {actor_name})"
         try:
-            entry = db.add_audit(_now(), actor["id"], accounts.display_name(actor), structure_id, request.method,
+            entry = db.add_audit(_now(), actor_id, actor_name, structure_id, request.method,
                                  route, action, target, response.status_code)
             if entry % 500 == 0:
                 db.purge_audit((datetime.now(timezone.utc) - RETENTION).isoformat(timespec="seconds"))

@@ -125,7 +125,7 @@ const Session = (() => {
   function setUser(u) {
     // Mot de passe provisoire : rien d'autre n'est accessible tant qu'il n'est pas changé.
     // Les pages voient un visiteur anonyme derrière le dialogue.
-    if (u?.must_change_password) {
+    if (u?.must_change_password && !u.impersonation) {
       user = null;
       notify();
       openPasswordChange({ forced: u });
@@ -148,6 +148,7 @@ const Session = (() => {
     }
     renderPreviewBanner(u);
     renderSuperBanner(u);
+    renderImpersonationBanner(u);
     loadAnnouncements(u);
     notify();
   }
@@ -247,6 +248,40 @@ const Session = (() => {
       <span class="preview-actions">
         <button type="button" class="btn-primary" data-super="stop">Quitter le mode super admin</button>
       </span>`;
+  }
+
+  // « Se connecter en tant que » : un administrateur agit avec le compte d'un membre ; bandeau sur toutes les
+  // pages, avec le bouton pour revenir à son propre compte
+  function renderImpersonationBanner(u) {
+    let banner = document.getElementById("impersonation-banner");
+    if (!u?.impersonation) {
+      banner?.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "impersonation-banner";
+      banner.className = "preview-banner impersonation-banner";
+      banner.setAttribute("role", "status");
+      document.body.prepend(banner);
+      banner.addEventListener("click", e => { if (e.target.closest("[data-impersonation=stop]")) stopImpersonation(); });
+    }
+    const until = new Date(u.impersonation.expires_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    banner.innerHTML = `
+      <span><strong>Connecté en tant que ${esc(u.display_name)}</strong>${u.structure ? ` (${esc(u.structure.name)})` : ""}
+        par ${esc(u.impersonation.by)}, jusqu'à ${esc(until)}. Vos actions sont inscrites au journal à votre nom.</span>
+      <span class="preview-actions">
+        <button type="button" class="btn-primary" data-impersonation="stop">Revenir à mon compte</button>
+      </span>`;
+  }
+
+  async function stopImpersonation() {
+    try {
+      await api("/api/me/impersonation", { method: "DELETE" });
+      location.href = "/admin.html";
+    } catch (err) {
+      openMessage("Retour à votre compte", `<p>${esc(err.message)}</p>`);
+    }
   }
 
   async function setSuperMode(enabled) {

@@ -799,6 +799,16 @@ def _m041_api_quota(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE short_term_windows ADD COLUMN full_refreshed_at TEXT")
 
 
+def _m042_impersonation(conn: sqlite3.Connection) -> None:
+    """Sessions : un administrateur se connecte en tant qu'un membre de sa structure."""
+    existing = _columns(conn, "sessions")
+    for column, decl in (("impersonated_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                         ("impersonation_structure_id", "INTEGER REFERENCES structures(id) ON DELETE SET NULL"),
+                         ("impersonation_expires_at", "TEXT")):
+        if column not in existing:
+            conn.execute(f"ALTER TABLE sessions ADD COLUMN {column} {decl}")
+
+
 MIGRATIONS: list[Migration] = [
     Migration(2, "un compte peut appartenir à plusieurs structures", _m002_multi_structures),
     Migration(3, "nombre de places par créneau et file d'attente", _m003_registration_limits),
@@ -840,6 +850,7 @@ MIGRATIONS: list[Migration] = [
     Migration(39, "marées précalculées dans un fichier à part", _m039_tides_file),
     Migration(40, "vacances scolaires par académie (ports, structures)", _m040_academies),
     Migration(41, "quota api-maree.fr : ports utilisés, mois glissant par jours nouveaux", _m041_api_quota),
+    Migration(42, "se connecter en tant qu'un membre (administrateurs)", _m042_impersonation),
 ]
 
 

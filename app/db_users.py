@@ -248,7 +248,25 @@ def get_session_user(token_hash: str, now: str) -> sqlite3.Row | dict | None:
             ),
             (token_hash, now),
         ).fetchone()
-        if row is None or not row["is_admin"]:
+        if row is None:
+            return row
+        imp = conn.execute(
+            "SELECT impersonated_user_id, impersonation_structure_id, impersonation_expires_at FROM sessions "
+            "WHERE token_hash = ?", (token_hash,)).fetchone()
+        # l'administrateur doit l'être encore (super administrateur en mode activé, ou administrateur de la structure)
+        if imp["impersonated_user_id"] is not None and (imp["impersonation_expires_at"] or "") > now and (
+                row["is_admin"] or conn.execute(
+                    "SELECT 1 FROM memberships WHERE user_id = ? AND structure_id = ? AND role = 'manager'",
+                    (row["id"], imp["impersonation_structure_id"])).fetchone()):
+            # « en tant que » : le membre, vu dans la structure choisie, sans aucun droit de super administrateur
+            target = conn.execute(_user_query(":ctx", where="WHERE u.id = :uid", admin="0"),
+                                  {"uid": imp["impersonated_user_id"], "ctx": imp["impersonation_structure_id"]}
+                                  ).fetchone()
+            if target is not None and not target["suspended_at"] and not target["is_super_account"]:
+                return {**dict(target), "impersonator_id": row["id"], "impersonator_name":
+                        " ".join(x for x in (row["first_name"], row["last_name"]) if x) or row["username"],
+                        "impersonation_expires_at": imp["impersonation_expires_at"]}
+        if not row["is_admin"]:
             return row
         preview = conn.execute("SELECT preview_role, preview_profiles FROM sessions WHERE token_hash = ?",
                                (token_hash,)).fetchone()
@@ -289,6 +307,23 @@ def set_session_preview(token_hash: str, user_id: int, role: str | None, profile
         stored_profiles = ",".join(profiles or []) if role else ""
         conn.execute("UPDATE sessions SET preview_role = ?, preview_profiles = ? WHERE token_hash = ? AND user_id = ?",
                      (role, stored_profiles or None, token_hash, user_id))
+
+
+def get_session_owner(token_hash: str, now: str) -> sqlite3.Row | None:
+    """Titulaire d'une session valide (user_id), quel que soit le compte avec lequel elle agit."""
+    with get_conn() as conn:
+        return conn.execute("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
+                            (token_hash, now)).fetchone()
+
+
+def set_impersonation(token_hash: str, user_id: int, target_id: int | None, structure_id: int | None = None,
+                      expires_at: str | None = None) -> None:
+    """Démarre (target_id) ou arrête (None) la connexion « en tant que » de CETTE session (celle de user_id)."""
+    with get_conn() as conn:
+        conn.execute("UPDATE sessions SET impersonated_user_id = ?, impersonation_structure_id = ?, "
+                     "impersonation_expires_at = ? WHERE token_hash = ? AND user_id = ?",
+                     (target_id, structure_id if target_id else None, expires_at if target_id else None,
+                      token_hash, user_id))
 
 
 def set_super_mode(token_hash: str, user_id: int, enabled: bool) -> None:

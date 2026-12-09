@@ -440,7 +440,12 @@ CREATE TABLE IF NOT EXISTS sessions (
     preview_profiles TEXT,          -- profils de l'aperçu, séparés par des virgules
     -- mode super administrateur de cette session : 0 (à la connexion) = le compte agit comme un membre de sa
     -- structure, avec son seul rôle ; 1 = il exerce ses droits de super administrateur (users.is_admin)
-    super_mode INTEGER NOT NULL DEFAULT 0
+    super_mode INTEGER NOT NULL DEFAULT 0,
+    -- « se connecter en tant que » (auth.py) : un administrateur agit avec le compte d'un membre, dans une
+    -- structure, jusqu'à impersonation_expires_at ; la session reste la sienne (user_id), qu'il retrouve ensuite
+    impersonated_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    impersonation_structure_id INTEGER REFERENCES structures(id) ON DELETE SET NULL,
+    impersonation_expires_at TEXT
 );
 
 -- Connexion en deux temps (double authentification) : après le mot de passe, un jeton à usage unique attend
