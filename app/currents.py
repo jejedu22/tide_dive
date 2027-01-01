@@ -21,12 +21,12 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
-from . import current_calc, db, shom_currents
+from . import clarity, current_calc, db, shom_currents
 from .openapi_doc import PUBLIC
 from . import auth
 from .auth import CurrentManager, CurrentMember, CurrentSuperAdmin, can_manage_structure, scope_structure
@@ -44,6 +44,9 @@ class SiteIn(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
     notes: str | None = Field(None, max_length=300)
+    # clarté de l'eau (clarity.py) ; absents d'une modification : inchangés
+    clarity: Literal["clear", "medium", "turbid"] | None = None
+    exposure: list[Literal["N", "NE", "E", "SE", "S", "SO", "O", "NO"]] | None = Field(None, max_length=8)
 
     @field_validator("name")
     @classmethod
@@ -65,6 +68,7 @@ def site_out(row: sqlite3.Row) -> dict:
     return {
         "id": row["id"], "structure_id": row["structure_id"], "structure": row["structure_name"], "name": row["name"],
         "lat": row["lat"], "lon": row["lon"], "notes": row["notes"],
+        "clarity": row["clarity"], "exposure": clarity.parse_exposure(row["exposure"]),
         "current": ({
             "atlas": row["current_atlas"], "ref_port": row["current_ref_port"], "ref_kind": row["current_ref_kind"],
             "point": {"lat": row["current_lat"], "lon": row["current_lon"]},
@@ -119,8 +123,20 @@ def admin_create_site(body: SiteIn, actor: CurrentManager, structure_id: int | N
         site_id = db.create_dive_site(sid, body.name, round(body.lat, 6), round(body.lon, 6), body.notes, _now())
     except sqlite3.IntegrityError:
         raise HTTPException(status.HTTP_409_CONFLICT, f"La structure a déjà un site « {body.name} »")
+    _save_clarity(site_id, body)
     _refresh(site_id)
     return site_out(db.get_dive_site(site_id))
+
+
+def _save_clarity(site_id: int, body: SiteIn) -> None:
+    values = {}
+    if "clarity" in body.model_fields_set:
+        values["clarity"] = body.clarity
+    if "exposure" in body.model_fields_set:
+        chosen = [s for s in clarity.SECTORS if s in (body.exposure or [])]
+        # toutes les directions, ou aucune cochée : pas d'abri connu
+        values["exposure"] = ",".join(chosen) if 0 < len(chosen) < len(clarity.SECTORS) else None
+    db.set_dive_site_clarity(site_id, **values)
 
 
 def _refresh(site_id: int) -> None:
@@ -137,6 +153,7 @@ def admin_update_site(site_id: int, body: SiteIn, actor: CurrentManager):
         moved = db.update_dive_site(site_id, body.name, round(body.lat, 6), round(body.lon, 6), body.notes)
     except sqlite3.IntegrityError:
         raise HTTPException(status.HTTP_409_CONFLICT, f"La structure a déjà un site « {body.name} »")
+    _save_clarity(site_id, body)
     if moved:
         _refresh(site_id)
     return site_out(db.get_dive_site(site_id))

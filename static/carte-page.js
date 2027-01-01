@@ -64,11 +64,65 @@ async function init() {
   });
 }
 
+// ---- Clarté de l'eau attendue : sites × jours ----
+
+const LEVELS = { good: ["Favorable", "✓"], unsure: ["Incertain", "~"], risk: ["Risque trouble", "!"] };
+const USUAL = { clear: "habituellement claire", medium: "habituellement moyenne", turbid: "habituellement trouble" };
+const dayLabel = (iso, opts) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", opts);
+
+async function loadClarity() {
+  if (!Session.user?.structure || !Session.user.can?.currents) return;
+  const data = await Session.api("/api/site-clarity").catch(() => null);   // facultatif
+  if (!data?.enabled || !data.sites.length) return;
+  const section = document.getElementById("clarity"), table = document.getElementById("clarity-table");
+  const detail = document.getElementById("clarity-detail");
+  let sortDay = null;
+
+  function render() {
+    const rank = s => s.days[sortDay]?.rank ?? Infinity;
+    const list = sortDay ? [...data.sites].sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b))) : data.sites;
+    table.innerHTML = `
+      <thead><tr><th scope="col">Site</th>${data.days.map(d => `
+        <th scope="col"${d === sortDay ? ` aria-sort="ascending"` : ""}><button type="button" class="clarity-day" data-day="${d}"
+          aria-label="Classer les sites pour ${dayLabel(d, { weekday: "long", day: "numeric", month: "long" })}">${
+          dayLabel(d, { weekday: "short" })}<br>${dayLabel(d, { day: "numeric" })}</button></th>`).join("")}</tr></thead>
+      <tbody>${list.map(s => `<tr data-id="${s.id}"><th scope="row">${esc(s.name)}${s.clarity ? `<small>${USUAL[s.clarity]}</small>` : ""}</th>${
+        s.reason ? `<td colspan="${data.days.length}" class="muted">${esc(s.reason)}</td>` : data.days.map(d => {
+          const o = s.days[d];
+          if (!o) return `<td class="muted">–</td>`;
+          const [label, mark] = LEVELS[o.level];
+          return `<td><button type="button" class="clarity-cell clarity-${o.level}" data-cell="${d}"
+            aria-label="${esc(s.name)}, ${dayLabel(d, { weekday: "long", day: "numeric" })} : ${label}"><b aria-hidden="true">${mark}</b><span>${label}</span></button></td>`;
+        }).join("")}</tr>`).join("")}</tbody>`;
+  }
+
+  table.addEventListener("click", e => {
+    const day = e.target.closest("[data-day]")?.dataset.day;
+    if (day) {
+      sortDay = sortDay === day ? null : day;
+      render();
+      table.querySelector(`[data-day="${day}"]`).focus();
+      detail.textContent = sortDay ? `Sites classés pour ${dayLabel(day, { weekday: "long", day: "numeric", month: "long" })}.`
+        : "Sites classés sur toute la période.";
+      return;
+    }
+    const cell = e.target.closest("[data-cell]");
+    if (!cell) return;
+    const s = data.sites.find(x => x.id === Number(cell.closest("tr").dataset.id)), o = s.days[cell.dataset.cell];
+    detail.innerHTML = `<strong>${esc(s.name)}, ${dayLabel(cell.dataset.cell, { weekday: "long", day: "numeric", month: "long" })} : ${LEVELS[o.level][0].toLowerCase()}</strong> — ${
+      esc(o.reasons.join(", "))} (houle au large jusqu'à ${String(o.wave_max_7d).replace(".", ",")} m sur les 7 derniers jours).`;
+  });
+  document.getElementById("clarity-source").textContent = data.attribution;
+  render();
+  section.hidden = false;
+}
+
 Session.mountAccount(document.getElementById("account"),
   [Session.LINKS.search, Session.LINKS.heights, Session.LINKS.picks, Session.LINKS.newsletters, Session.LINKS.site, Session.LINKS.admin, Session.LINKS.divers, Session.LINKS.help]);
 // la session d'abord : les sites dépendent de la structure du compte (connexion ou changement de structure :
 // la page se recharge)
 Session.init().then(() => {
   init();
+  loadClarity();
   Session.onChange(() => location.reload());
 });

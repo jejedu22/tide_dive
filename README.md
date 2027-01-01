@@ -693,6 +693,7 @@ Réglés par chaque structure dans **`/admin.html` → Créneaux → Rappels et 
 - **Partager** un créneau : lien `mes-creneaux.html#creneau-<id>` (copié, ou partage du téléphone) qui ouvre le calendrier sur ce créneau, mis en évidence.
 - **Deux plongées dans la journée** : un jour qui a plusieurs créneaux ouverts propose *S'inscrire aux N créneaux du jour* ; dans la recherche, le filtre de jour *Deux plongées* garde les jours où au moins deux étales restent affichées avec les autres filtres.
 - **Météo marine** indicative sur les créneaux des 7 prochains jours dans un port : vent (nœuds, rafales, direction) et houle à l'heure de l'étale (sinon du RDV), en orange quand elle est forte. Source [Open-Meteo](https://open-meteo.com) (CC BY 4.0, citée dans l'info-bulle), mise en cache 3 h par port (table `weather_cache`, migration n° 21) ; une panne n'affiche simplement rien ; `WEATHER=0` la coupe (`GET /api/weather/selections`).
+- **Clarté de l'eau attendue** aux sites de plongée sur 7 jours (page Carte, créneaux avec un site) : favorable, incertain ou risque d'eau trouble, d'après la houle récente comparée à sa normale de saison (Open-Meteo Marine, historique de 3 ans) et la marée ; formule calée sur les mesures de turbidité REPHY (Ifremer), limites dans `app/clarity.py`. Chaque site a une clarté habituelle et une exposition à la houle (migration n° 43). Manche et Atlantique français seulement ; `WEATHER=0` la coupe (`GET /api/site-clarity`).
 - **Mode sombre** : suit le réglage du système, ou le choix *Thème : Auto / Clair / Sombre* du menu du compte (mémorisé sur l'appareil). Les couleurs de `style.css` sont des variables (`--surface`, `--line`, `--muted`…) redéfinies en mode sombre.
 
 ### Notifications push
@@ -1263,6 +1264,7 @@ app/
   member_prefs.py   préférences de notification des membres (e-mails, récapitulatif des nouveaux créneaux)
   logbook.py        carnet de plongées d'un membre
   push.py           notifications push (Web Push : VAPID, chiffrement aes128gcm)
+  clarity.py        tendance de clarté de l'eau aux sites de plongée (houle, marée)
   weather.py        météo marine indicative des créneaux (Open-Meteo, en cache)
   api_tokens.py     jetons d'API des comptes (outils tiers : Authorization: Bearer)
   tide_data.py      données de marée publiques d'un port : étales et hauteurs d'eau

@@ -2321,3 +2321,31 @@ code.cron { font-size: 0.72rem; font-weight: 400; }
 .ports-filters #pf-year { width: 6rem; }
 .ports-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin: 0 0 0.6rem; }
 .holidays-list { margin: 0.3rem 0; padding-left: 1.2rem; }
+
+/* --- Clarté de l'eau attendue (page Carte, créneaux) ------------------- */
+#clarity { min-width: 0; }
+.clarity-table { border-collapse: separate; border-spacing: 3px; width: 100%; }
+.clarity-table th, .clarity-table td { padding: 0; text-align: center; border: 0; background: none; }
+.clarity-table tbody th { text-align: left; padding-right: 0.6rem; min-width: 7.5rem; font-weight: 600; }
+.clarity-table th small { display: block; font-weight: 400; opacity: 0.75; }
+.clarity-day { font: inherit; font-size: 0.85rem; width: 100%; padding: 0.3rem; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.clarity-table th[aria-sort] .clarity-day { background: var(--brand); color: white; }
+.clarity-cell { font: inherit; font-size: 0.75rem; width: 100%; min-width: 2.6rem; min-height: 2.75rem; padding: 0.2rem; border: 0; border-radius: 6px; cursor: pointer; }
+.clarity-cell b { display: block; font-size: 1rem; line-height: 1.1; }
+.clarity-good { background: #c9f0df; color: #0b4f3a; }
+.clarity-unsure { background: #e6ebee; color: #33474f; }
+.clarity-risk { background: #ffd3b8; color: #74300a; }
+.clarity-detail { min-height: 1.5em; }
+.slot-clarity { display: inline-block; font-size: 0.78rem; padding: 0.05rem 0.45rem; border-radius: 999px; }
+.site-exposure { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
+.site-exposure .dialog-hint { grid-column: 1 / -1; }
+@media (max-width: 700px) {
+  .clarity-table { border-spacing: 2px; }
+  .clarity-cell span { display: none; }
+  .clarity-cell { min-width: 1.9rem; }
+  .clarity-day { padding: 0.3rem 0; font-size: 0.75rem; }
+  .clarity-table tbody th { min-width: 5.5rem; padding-right: 0.3rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+}
+:root[data-theme="dark"] .clarity-good { background: #14513d; color: #c9f0df; }
+:root[data-theme="dark"] .clarity-unsure { background: #34474f; color: #e6ebee; }
+:root[data-theme="dark"] .clarity-risk { background: #6b3212; color: #ffd9c2; }

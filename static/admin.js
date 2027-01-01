@@ -2315,6 +2315,8 @@ $("sites-list").addEventListener("click", async e => {
   }
 });
 
+const SITE_SECTORS = [["N", "Nord"], ["NE", "Nord-est"], ["E", "Est"], ["SE", "Sud-est"], ["S", "Sud"], ["SO", "Sud-ouest"], ["O", "Ouest"], ["NO", "Nord-ouest"]];
+
 // Fenêtre d'ajout (site = null) ou de modification d'un site, pré-remplie : carte pour le placer d'un clic
 function openSiteDialog(site) {
   const structureName = isSuper() ? $("sites-structure").selectedOptions[0]?.textContent : Session.user?.structure?.name;
@@ -2332,6 +2334,14 @@ function openSiteDialog(site) {
         <label>Latitude <input name="lat" type="number" step="0.000001" min="-90" max="90" required placeholder="48.6612" value="${t?.lat ?? ""}"></label>
         <label>Longitude <input name="lon" type="number" step="0.000001" min="-180" max="180" required placeholder="-2.7845" value="${t?.lon ?? ""}"></label>
         <label>Notes <input name="notes" maxlength="300" placeholder="facultatif (profondeur, mouillage…)" value="${esc(t?.notes ?? "")}"></label>
+        <label>Clarté habituelle de l'eau
+          <select name="clarity">${[["", "Non renseignée"], ["clear", "Plutôt claire"], ["medium", "Moyenne"], ["turbid", "Plutôt trouble"]].map(([v, l]) =>
+            `<option value="${v}"${v === (t?.clarity ?? "") ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      </fieldset>
+      <fieldset class="profiles-field site-exposure">
+        <legend>Houle : directions qui atteignent le site</legend>
+        ${SITE_SECTORS.map(([v, l]) => `<label class="check"><input type="checkbox" name="exposure" value="${v}"${!t?.exposure?.length || t.exposure.includes(v) ? " checked" : ""}> ${l}</label>`).join("")}
+        <p class="dialog-hint">Décochez les directions dont la côte ou une île abrite le site. Avec la clarté habituelle, ce réglage sert au tableau « Clarté de l'eau attendue » de la page Carte.</p>
       </fieldset>
       <p class="dialog-error" role="alert"></p>
       <div class="dialog-actions">
@@ -2347,7 +2357,9 @@ function openSiteDialog(site) {
   form.addEventListener("submit", async e => {
     e.preventDefault();
     const body = { name: form.name.value.trim(), lat: Number(form.lat.value), lon: Number(form.lon.value),
-                   notes: form.notes.value.trim() || null };
+                   notes: form.notes.value.trim() || null, clarity: form.clarity.value || null,
+                   exposure: [...form.querySelectorAll("[name=exposure]:checked")].map(i => i.value) };
+    if (!body.exposure.length) { err.textContent = "Cochez au moins une direction de houle (toutes si vous ne savez pas)."; return; }
     if (!body.name || form.lat.value === "" || form.lon.value === "") { err.textContent = "Nom, latitude et longitude obligatoires."; return; }
     if (t && t.current && (t.lat !== body.lat || t.lon !== body.lon)
         && !confirm("Déplacer le site efface son courant (il valait pour l'ancienne position) et le recalcule. Continuer ?")) return;

@@ -54,6 +54,27 @@ def update_dive_site(site_id: int, name: str, lat: float, lon: float, notes: str
         return moved
 
 
+def set_dive_site_clarity(site_id: int, **values: str | None) -> None:
+    """Clarté habituelle (clarity) et exposition à la houle (exposure) : seules les valeurs données changent."""
+    with get_conn() as conn:
+        for column in ("clarity", "exposure"):
+            if column in values:
+                conn.execute(f"UPDATE dive_sites SET {column} = ? WHERE id = ?", (values[column], site_id))
+
+
+def get_sea_state(cell: str, kind: str) -> sqlite3.Row | None:
+    """Houle en cache d'une maille (kind : forecast, normal), voir clarity.py."""
+    with get_conn() as conn:
+        return conn.execute("SELECT * FROM sea_state_cache WHERE cell = ? AND kind = ?", (cell, kind)).fetchone()
+
+
+def save_sea_state(cell: str, kind: str, fetched_at: str, data: str) -> None:
+    with get_conn() as conn:
+        conn.execute("INSERT INTO sea_state_cache (cell, kind, fetched_at, data) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT (cell, kind) DO UPDATE SET fetched_at = excluded.fetched_at, data = excluded.data",
+                     (cell, kind, fetched_at, data))
+
+
 def delete_dive_site(site_id: int) -> None:
     with get_conn() as conn:
         conn.execute("DELETE FROM dive_sites WHERE id = ?", (site_id,))

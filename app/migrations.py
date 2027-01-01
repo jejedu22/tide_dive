@@ -809,6 +809,18 @@ def _m042_impersonation(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE sessions ADD COLUMN {column} {decl}")
 
 
+def _m043_site_clarity(conn: sqlite3.Connection) -> None:
+    """Sites de plongée : clarté habituelle de l'eau et exposition à la houle ; cache de la houle par maille."""
+    existing = _columns(conn, "dive_sites")
+    if "clarity" not in existing:
+        conn.execute("ALTER TABLE dive_sites ADD COLUMN clarity TEXT CHECK (clarity IN ('clear', 'medium', 'turbid'))")
+    if "exposure" not in existing:
+        conn.execute("ALTER TABLE dive_sites ADD COLUMN exposure TEXT")
+    conn.execute("""CREATE TABLE IF NOT EXISTS sea_state_cache (
+        cell TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('forecast', 'normal')),
+        fetched_at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (cell, kind))""")
+
+
 MIGRATIONS: list[Migration] = [
     Migration(2, "un compte peut appartenir à plusieurs structures", _m002_multi_structures),
     Migration(3, "nombre de places par créneau et file d'attente", _m003_registration_limits),
@@ -851,6 +863,7 @@ MIGRATIONS: list[Migration] = [
     Migration(40, "vacances scolaires par académie (ports, structures)", _m040_academies),
     Migration(41, "quota api-maree.fr : ports utilisés, mois glissant par jours nouveaux", _m041_api_quota),
     Migration(42, "se connecter en tant qu'un membre (administrateurs)", _m042_impersonation),
+    Migration(43, "clarté de l'eau aux sites de plongée", _m043_site_clarity),
 ]
 
 

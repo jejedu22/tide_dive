@@ -230,6 +230,25 @@ async function loadWeather() {
   if (Object.keys(weatherBySel).length) render();
 }
 
+// Clarté de l'eau attendue au site du créneau (7 prochains jours), chargée si un créneau a un site
+let clarityBySite = {};
+const CLARITY = { good: "Eau : favorable", unsure: "Eau : incertain", risk: "Eau : risque trouble" };
+function clarityLine(p) {
+  const o = p.site && !p.cancelled && clarityBySite[p.site.id]?.[p.date];
+  return o ? ` <span class="slot-clarity clarity-${o.level}" title="Tendance de clarté de l'eau, pas une mesure : ${esc(o.reasons.join(", "))}">${CLARITY[o.level]}</span>` : "";
+}
+
+async function loadClarity() {
+  if (!Session.user?.can?.currents || !picks.some(p => p.site && !p.past && !p.cancelled)) return;
+  try {
+    const r = await Session.api("/api/site-clarity");
+    clarityBySite = Object.fromEntries(r.sites.map(s => [s.id, s.days]));
+  } catch {
+    return;
+  }
+  if (Object.values(clarityBySite).some(d => Object.keys(d).length)) render();
+}
+
 // Partager : lien direct vers le créneau (membres de la structure, connectés)
 const shareButton = p => `<button type="button" class="btn-quiet btn-small" data-act="share" title="Copier le lien de ce créneau, pour le partager avec un membre de la structure">Partager</button>`;
 // Site de plongée choisi : liste déroulante (créneaux modifiables) et mention sur la fiche
@@ -269,7 +288,7 @@ function slotCard(p) {
       </div>
       ${p.cancelled ? `<p>${cancelledLine(p)}</p>` : ""}
       ${p.note ? `<p>${noteLine(p)}</p>` : ""}
-      ${p.site ? `<p>${siteLine(p)}</p>` : ""}
+      ${p.site ? `<p>${siteLine(p)}${clarityLine(p)}</p>` : ""}
       ${p.pilot || p.dp ? `<p class="slot-duty">${[p.pilot && `Pilote : <strong>${esc(p.pilot.name)}</strong>`, p.dp && `DP : <strong>${esc(p.dp.name)}</strong>`].filter(Boolean).join(" · ")}</p>` : ""}
       ${p.end_date ? `<p>${spanLine(p)}</p>` : ""}
       ${p.water ? `<p class="slot-water">${esc(p.water.label)}</p>` : ""}
@@ -742,6 +761,7 @@ async function load() {
   render();
   followHash();
   loadWeather();
+  loadClarity();
 }
 
 // Lien direct : #creneau-<id> montre ce créneau ; #carnet ouvre le carnet de plongées
