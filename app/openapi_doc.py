@@ -82,8 +82,8 @@ TAGS: list[tuple[str, str, tuple[str, ...]]] = [
     ("Créneaux et inscriptions", "Types de créneaux, créneaux choisis par la structure (annulation avec motif), inscriptions, "
      "file d'attente, présence, indisponibilités.",
      (r"^/api/selections", r"^/api/slot-types", r"^/api/unavailabilities", r"^/api/cancellation-reasons")),
-    ("Sites et courants", "Sites de plongée de la structure et courants de marée (atlas du SHOM).",
-     (r"^/api/dive-sites", r"^/api/admin/dive-sites", r"^/api/admin/currents")),
+    ("Sites et courants", "Sites de plongée de la structure, courants de marée (atlas du SHOM) et tendance de clarté de l'eau.",
+     (r"^/api/dive-sites", r"^/api/site-clarity", r"^/api/admin/dive-sites", r"^/api/admin/currents")),
     ("Plongeurs", "Fiches plongeurs : niveaux, licence, certificat médical (CACI).", (r"^/api/divers",)),
     ("Communication", "Newsletters, Mailjet, annonces, messages groupés.",
      (r"^/api/newsletters", r"^/api/mailjet", r"^/api/admin/mailjet", r"^/api/announcements",

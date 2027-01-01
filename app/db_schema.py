@@ -110,6 +110,8 @@ DIVE_SITES_COLUMNS = """(
     current_lat REAL,               -- point de grille retenu
     current_lon REAL,
     current_imported_at TEXT,
+    clarity TEXT CHECK (clarity IN ('clear', 'medium', 'turbid')),  -- clarté habituelle de l'eau (clarity.py)
+    exposure TEXT,                  -- directions de houle auxquelles le site est exposé (« O,NO ») ; NULL : toutes
     UNIQUE (structure_id, name)
 )"""
 
@@ -881,6 +883,15 @@ CREATE TABLE IF NOT EXISTS weather_cache (
     port_id INTEGER PRIMARY KEY REFERENCES ports(id) ON DELETE CASCADE,
     fetched_at TEXT NOT NULL,
     data TEXT NOT NULL                   -- JSON : prévisions horaires (UTC) de vent et de houle
+);
+
+-- Clarté de l'eau aux sites (clarity.py) : houle par maille de 0,05° (« lat,lon »), prévue et normale par mois
+CREATE TABLE IF NOT EXISTS sea_state_cache (
+    cell TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('forecast', 'normal')),
+    fetched_at TEXT NOT NULL,
+    data TEXT NOT NULL,                  -- JSON
+    PRIMARY KEY (cell, kind)
 );
 
 -- Rappels déjà envoyés (reminders.py) : un seul envoi par créneau, ou par date de CACI, et par compte.
