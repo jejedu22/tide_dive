@@ -102,7 +102,7 @@ def admin_status(admin: CurrentAdmin):
 @router.get("/health")
 def admin_health(admin: CurrentAdmin):
     """Problèmes détectés (données manquantes ou incohérentes, tâches en échec, sauvegarde, disque…)."""
-    return health.summary(health.collect())
+    return health.summary(health.collect(deep=False))
 
 
 class TideModelIn(BaseModel):
@@ -343,7 +343,7 @@ def admin_update_port(port_id: int, body: PortPatch, admin: CurrentAdmin):
         db.update_port(port_id, **fields)
     except sqlite3.IntegrityError:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Le port « {fields.get('name')} » existe déjà")
-    return _port_out(db.get_port(port_id), db.years_by_port(), db.models_by_port_year(),
+    return _port_out(db.get_port(port_id), db.years_by_port(port_id), db.models_by_port_year(),
                      db.calibrations_by_port(), db.short_term_windows())
 
 

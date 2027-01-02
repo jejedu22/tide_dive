@@ -214,17 +214,36 @@ def delete_port(port_id: int) -> None:
         conn.execute("DELETE FROM ports WHERE id = ?", (port_id,))
 
 
-def years_by_port() -> dict[int, list[int]]:
-    """{port_id: [années]} d'après les extrema (bien plus léger que tide_heights)."""
+def years_by_port(port_id: int | None = None) -> dict[int, list[int]]:
+    """{port_id: [années]} d'après les étales ; port_id : ce port seulement.
+
+    Quelques sondes de l'index (port_id, ts_utc) par port : la première étale, puis la première de chaque année
+    suivante. Un DISTINCT lirait l'index entier (plus d'un million d'étales pour 180 ports) : sur un disque lent,
+    la liste des ports et le tableau de bord n'aboutissaient jamais."""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT DISTINCT port_id, CAST(substr(ts_utc, 1, 4) AS INTEGER) AS y "
-            "FROM tide_extrema ORDER BY port_id, y"
-        ).fetchall()
+            """
+            WITH RECURSIVE y(port_id, ts) AS (
+                SELECT p.id, (SELECT MIN(ts_utc) FROM tide_extrema WHERE port_id = p.id)
+                FROM ports p WHERE :port IS NULL OR p.id = :port
+                UNION ALL
+                SELECT y.port_id, (SELECT MIN(e.ts_utc) FROM tide_extrema e WHERE e.port_id = y.port_id
+                                   AND e.ts_utc >= printf('%04d', CAST(substr(y.ts, 1, 4) AS INTEGER) + 1))
+                FROM y WHERE y.ts IS NOT NULL
+            )
+            SELECT port_id, CAST(substr(ts, 1, 4) AS INTEGER) AS y FROM y WHERE ts IS NOT NULL ORDER BY port_id, y
+            """, {"port": port_id}).fetchall()
     out: dict[int, list[int]] = {}
     for r in rows:
         out.setdefault(r["port_id"], []).append(r["y"])
     return out
+
+
+def computed_at_by_port_year() -> dict[tuple[int, int], str]:
+    """{(port_id, année): date du calcul}"""
+    with get_conn() as conn:
+        return {(r["port_id"], r["year"]): r["computed_at"]
+                for r in conn.execute("SELECT port_id, year, computed_at FROM computed_years")}
 
 
 def models_by_port_year() -> dict[int, dict[int, str]]:
