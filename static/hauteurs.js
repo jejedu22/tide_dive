@@ -98,23 +98,10 @@ function pickCell(r, picked) {
     </select>`;
 }
 
-// ---- Filtres de la ligne de titre (côté client, sur les plages déjà chargées) ----
-
-const filtersRow = document.querySelector("table.water tr.filters");
-const resetBtn = filtersRow.querySelector(".reset-filters");
-
-function readFilters() {
-  const f = {};
-  for (const el of filtersRow.querySelectorAll("[data-f]")) {
-    f[el.dataset.f] = el.value;
-    el.classList.toggle("is-active", el.value !== "");
-  }
-  return f;
-}
+// ---- Filtres (côté client, sur les plages déjà chargées) ----
 
 const toNum = v => (v === "" || v == null ? null : Number(v));
 
-// Comparaison "HH:MM" en chaîne ; si min > max, la plage passe minuit (ex. 20:00 → 02:00)
 function inTimeRange(t, min, max) {
   if (!min && !max) return true;
   if (min && max && min > max) return t >= min || t <= max;
@@ -147,26 +134,21 @@ function applyFilters(results, f) {
   );
 }
 
-filtersRow.addEventListener("input", () => { if (last) render(); else readFilters(); });
-resetBtn.addEventListener("click", () => {
-  for (const el of filtersRow.querySelectorAll("[data-f]")) el.value = "";
-  if (last) render(); else readFilters();
-});
+Recherche.onFilter(() => { if (last) render(); });
 
 function render() {
   const data = last;
   const t = data.threshold;
   $("extreme-head").textContent = t.direction === "above" ? "Hauteur max" : "Hauteur min";
-  const f = readFilters();
+  const f = Recherche.read();
   const active = Object.values(f).some(v => v !== "");
   const shown = active ? applyFilters(data.results, f) : data.results;
-  resetBtn.disabled = !active;
   const nPicked = data.results.filter(isPicked).length;
   const off = data.tide_sources && !(data.tide_sources.api_maree && data.tide_sources.calibration)
     ? " Horaires selon les réglages de votre structure (sans api-maree.fr ou sans correction)." : "";
-  statusEl.textContent = (active ? `${shown.length} plage(s) sur ${data.results.length}` : `${data.results.length} plage(s)`)
-    + ` à ${data.port} où l'eau est ${t.direction === "above" ? "au-dessus" : "au-dessous"} de ${fmtM(t.height_m)} (${t.label})`
-    + (active ? " avec les filtres." : ".")
+  $("found").textContent = shown.length > 1 ? `${shown.length} plages trouvées` : shown.length ? "1 plage trouvée" : "Aucune plage";
+  statusEl.textContent = `${data.port}, eau ${t.direction === "above" ? "au-dessus" : "au-dessous"} de ${fmtM(t.height_m)} (${t.label})`
+    + (active ? `, sur ${data.results.length} sans les filtres.` : ".")
     + (nPicked ? ` ${Session.user.structure.name} en a choisi ${nPicked}.` : "") + off;
   resultsEl.classList.toggle("can-pick", !!Session.user?.can.view_selections);
   rowsEl.innerHTML = shown.length ? shown.map(r => {
@@ -182,12 +164,12 @@ function render() {
       <tr class="${[deco.classes, picked.length ? "is-picked" : "", r.unavailable ? "is-unavailable" : ""].join(" ").trim()}"
           data-key="${esc(pickKey(r.threshold_id, r.start_utc))}">
         <th scope="row" class="c-date"${deco.title ? ` title="${deco.title}"` : ""}>${formatDay(r.date)}${deco.notes}</th>
-        <td class="c-rdv" data-label="RDV">${r.rdv_time}</td>
-        <td class="c-win" data-label="Plage">${r.start} → ${r.end}${nextDay}${open}${tight}</td>
-        <td class="num" data-label="Durée">${fmtDuration(r.minutes)}</td>
-        <td class="num" data-label="${t.direction === "above" ? "Hauteur max" : "Hauteur min"}">${fmtM(r.extreme_m)}</td>
-        <td data-label="De jour">${day}</td>
-        <td class="c-pick" data-label="Choix">${pickCell(r, picked)}</td>
+        <td class="c-rdv">${r.rdv_time}</td>
+        <td class="c-tide">${r.start} → ${r.end}${nextDay}${open}${tight}</td>
+        <td class="c-duration">${fmtDuration(r.minutes)}</td>
+        <td class="c-height" data-label="${t.direction === "above" ? "Hauteur max" : "Hauteur min"}">${fmtM(r.extreme_m)}</td>
+        <td class="c-sun" data-label="De jour">${day}</td>
+        <td class="c-pick">${pickCell(r, picked)}</td>
       </tr>`;
   }).join("")
     : data.results.length
@@ -211,10 +193,12 @@ async function search() {
     last = await Session.api(`/api/water-windows?${qs}`);
   } catch (e) {
     statusEl.textContent = e.message;
-    rowsEl.innerHTML = "";
+    $("found").textContent = rowsEl.innerHTML = "";
     return;
   }
   render();
+  if (last.results.length) Recherche.fold(last.port, `${Recherche.period($("start").value, $("end").value)}, ${last.threshold.label}`);
+  else Recherche.open();
 }
 
 $("search").addEventListener("click", search);
@@ -292,8 +276,6 @@ const hasOption = (sel, v) => v != null && !!sel.querySelector(`option[value="${
 
 function collectPrefs() {
   const span = daysBetween($("start").value, $("end").value);
-  const filters = {};
-  for (const el of filtersRow.querySelectorAll("[data-f]")) filters[el.dataset.f] = el.value;
   return {
     form: {
       port_id: portSelect.value ? Number(portSelect.value) : null,
@@ -303,7 +285,7 @@ function collectPrefs() {
       daylight: $("daylight").value,
       min_minutes: Number($("min_minutes").value),
     },
-    filters,
+    filters: Recherche.read(),
   };
 }
 
@@ -321,8 +303,7 @@ function applyPrefs(prefs) {
   }
   if (hasOption($("daylight"), f.daylight)) $("daylight").value = f.daylight;
   if (hasOption($("min_minutes"), f.min_minutes)) $("min_minutes").value = String(f.min_minutes);
-  for (const el of filtersRow.querySelectorAll("[data-f]")) el.value = prefs.filters?.[el.dataset.f] ?? "";
-  readFilters();
+  Recherche.write(prefs.filters || {});
 }
 
 function showSavedStamp() {
@@ -396,6 +377,7 @@ Session.onChange(async user => {
   prefsBar.hidden = !user;
   last = null;
   resultsEl.hidden = true;
+  Recherche.open();
   try {
     await Promise.all([loadPorts(), loadPicks()]);
   } catch (e) {

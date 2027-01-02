@@ -110,31 +110,9 @@ select, input[type="date"] {
 }
 input[type="range"] { accent-color: var(--blue); }
 
-button#search {
-  grid-column: 1 / -1;
-  background: var(--teal);
-  color: var(--brand);
-  border: none;
-  font-family: inherit;
-  padding: 0.85rem;
-  border-radius: 12px;
-  font-weight: 700;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: transform 0.1s ease;
-}
-button#search:hover { transform: translateY(-1px); }
 
 .results { display: grid; gap: 0.75rem; }
 #status { color: var(--blue-deep); font-size: 0.9rem; }
-.results-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-}
-.results-bar #status { flex: 1 1 16rem; margin: 0; }
 .btn-export { white-space: nowrap; }
 #bulk-pick { white-space: nowrap; }
 #bulk-pick[hidden] { display: none; }
@@ -150,98 +128,6 @@ button#search:hover { transform: translateY(-1px); }
   border-radius: 12px;
   border: 1px solid var(--line);
 }
-
-table.windows {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.88rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.windows th,
-.windows td {
-  padding: 0.4rem 0.6rem;
-  text-align: left;
-}
-
-/* sticky sur le thead entier : les deux lignes (titres + filtres) restent collées */
-.windows thead {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-.windows thead th {
-  background: var(--brand);
-  color: white;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.windows thead abbr { text-decoration: none; cursor: help; border-bottom: 1px dotted rgba(255,255,255,0.6); }
-
-.windows .num { text-align: right; }
-
-/* ---- Ligne de filtres ---- */
-.windows tr.filters th {
-  padding-top: 0;
-  vertical-align: top;
-  font-weight: 400;
-}
-.windows .filters select,
-.windows .filters input {
-  font: inherit;
-  font-size: 0.78rem;
-  padding: 0.2rem 0.3rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
-}
-/* filtre actif : liseré turquoise */
-.windows .filters .is-active {
-  outline: 2px solid var(--teal);
-  outline-offset: -1px;
-}
-.windows .filters .range { display: flex; gap: 0.25rem; justify-content: flex-end; }
-.windows .filters .range.stack { flex-direction: column; }
-.windows .filters input[type="number"] { width: 4.2em; }
-.windows .filters input[type="time"] { width: 6.5em; }
-
-.reset-filters {
-  font: inherit;
-  font-size: 0.75rem;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 4px;
-  background: transparent;
-  color: white;
-  cursor: pointer;
-}
-.reset-filters:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); }
-.reset-filters:disabled { opacity: 0.35; cursor: default; }
-
-.windows td.empty {
-  padding: 1.2rem;
-  text-align: center;
-  color: var(--muted);
-  white-space: normal;
-}
-
-/* séparation entre jours, pas entre créneaux d'un même jour */
-.windows tbody tr.day-start { border-top: 1px solid var(--line); }
-.windows tbody tr:first-child { border-top: none; }
-
-.windows .c-date {
-  font-weight: 700;
-  color: var(--blue-deep);
-  vertical-align: top;
-}
-.windows .c-sun {
-  color: var(--muted);
-  vertical-align: top;
-}
-.windows .c-win { color: var(--muted); }
-.windows .sep { margin: 0 0.2em; color: #a3bcc6; }
 
 .kind {
   display: inline-block;
@@ -287,26 +173,17 @@ table.windows {
 
 @media (max-width: 600px) {
   main { padding: 1rem 0.5rem; }
-  table.windows { font-size: 0.8rem; }
-  .windows th, .windows td { padding: 0.35rem 0.4rem; }
 }
 
 /* --- Nature du jour ------------------------------------------------ */
 
-/* Week-end : lignes teintées, date en bleu */
-.windows tbody tr.weekend { background: var(--weekend-bg); }
-.windows tr.weekend .c-date { color: var(--blue); }
 
-/* Jour férié : date en corail + nom sous la date (prioritaire sur le week-end) */
-.windows tr.ferie .c-date { color: var(--coral); }
 .ferie-name {
   display: block;
   font-size: 0.7rem;
   font-weight: 600;
 }
 
-/* Vacances scolaires : filet violet à gauche de la date (libellé en infobulle) */
-.windows tr.vacances .c-date { box-shadow: inset 4px 0 0 var(--violet); }
 
 .swatch {
   display: inline-block;
@@ -519,7 +396,7 @@ select:focus-visible {
 
 table.users { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 .users th, .users td { padding: 0.5rem 0.6rem; text-align: left; white-space: nowrap; }
-.users thead th { background: var(--brand); color: white; font-size: 0.8rem; font-weight: 600; }
+.users thead th { background: var(--panel); color: var(--muted); font-size: 0.8rem; font-weight: 600; }
 .users tbody tr + tr { border-top: 1px solid var(--line); }
 .users tbody th { color: var(--blue-deep); }
 .users .actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
@@ -558,37 +435,8 @@ table.users { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 
 /* --- Administration : mise en page, onglets ------------------------ */
 
-main.admin-main { max-width: 1100px; }
+main.admin-main { max-width: 84rem; }
 
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  border-bottom: 2px solid var(--line);
-}
-.tabs [role="tab"] {
-  font: inherit;
-  font-size: 0.92rem;
-  font-weight: 600;
-  padding: 0.55rem 1rem;
-  margin-bottom: -2px;
-  border: none;
-  border-bottom: 3px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.tabs [role="tab"][aria-selected="true"] { color: var(--blue-deep); border-bottom-color: var(--teal); }
-.tabs [role="tab"]:hover { color: var(--blue-deep); }
-/* Deux groupes de menus : la super administration (toute la plateforme) et l'administration d'une structure */
-.tab-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
-.tab-group { min-width: 0; }
-.tab-group-label { margin: 0 0 0.15rem; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-.tab-group-label span { font-weight: 500; letter-spacing: 0; text-transform: none; }
-.tab-group-super { border-left: 4px solid #c0392b; padding-left: 0.75rem; background: linear-gradient(90deg, rgba(192, 57, 43, 0.07), transparent 40%); border-radius: 4px; }
-.tab-group-super .tab-group-label { color: #a93226; }
-.tab-group-super .tabs [role="tab"][aria-selected="true"] { border-bottom-color: #c0392b; }
-:root[data-theme="dark"] .tab-group-super .tab-group-label { color: #f0a69b; }
 .tab-panel { display: grid; gap: 1.5rem; }
 .tab-panel[hidden] { display: none; }
 
@@ -726,27 +574,6 @@ ul.plain { margin: 0; padding: 0; list-style: none; font-size: 0.85rem; display:
 .results:not(.can-pick) .c-pick,
 .results:not(.can-pick) .c-pick-head { display: none; }
 /* Heure de RDV dans la recherche : comptes connectés seulement (toujours affichée dans les créneaux choisis) */
-
-.windows .c-pick { white-space: nowrap; }
-.windows .c-pick select {
-  font: inherit;
-  font-size: 0.78rem;
-  padding: 0.15rem 0.3rem;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  max-width: 11rem;
-}
-
-/* Ligne déjà choisie par l'utilisateur : grisée. La date et les heures de
-   soleil (fusionnées sur plusieurs lignes) gardent leur couleur. */
-.windows tbody tr.is-picked > td:not(.c-sun):not(.c-pick) {
-  background: var(--picked-bg);
-  color: var(--picked-text);
-}
-.windows tr.is-picked .kind,
-.windows tr.is-picked .coef { filter: grayscale(1); opacity: 0.55; }
-.windows tr.is-picked .c-pick { background: var(--picked-bg); }
-.swatch-picked { background: var(--picked-bg); border: 1px solid var(--picked-text); }
 
 .type-pill {
   display: inline-flex;
@@ -887,8 +714,6 @@ input[type="color"] {
    son cadre au lieu d'élargir la page (min-width: 0 sur l'élément de grille) */
 main:not(.admin-main), footer { max-width: 1100px; }
 .results, .results > * { min-width: 0; }
-.windows .filters select[data-f="day"] { max-width: 7.5rem; }
-.windows .c-pick select { max-width: 8.5rem; }
 .picks-bar .check { padding-bottom: 0; }
 
 /* --- Structures et rôles ---------------------------------------------- */
@@ -1293,109 +1118,7 @@ tr.cancelled { background: #fdf0ee; }
   .controls { padding: 1rem; gap: 0.75rem; }
   .controls select,
   .controls input[type="date"] { min-height: 2.75rem; font-size: 16px; }
-  button#search { min-height: 3rem; }
   .prefs-bar { flex-wrap: wrap; }
-
-  /* Le cadre du tableau disparaît : chaque carte a son propre fond */
-  .results .table-wrap { overflow: visible; background: none; box-shadow: none; border-radius: 0; }
-  table.windows, .windows tbody { display: block; white-space: normal; font-size: 0.9rem; }
-
-  /* Filtres : bloc sombre, deux champs par ligne (plus de sticky : trop haut) */
-  .windows thead {
-    display: block;
-    position: static;
-    margin-bottom: 0.75rem;
-    padding: 0.75rem;
-    border-radius: 12px;
-    background: var(--brand);
-  }
-  .windows thead tr:first-child { display: none; }          /* titres de colonnes */
-  .windows tr.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
-  .windows tr.filters th {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    padding: 0;
-    text-align: left;
-    color: white;
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-  .windows tr.filters th[data-label]::before { content: attr(data-label); }
-  .windows tr.filters th[colspan] { grid-column: 1 / -1; }
-  .windows tr.filters th { min-width: 0; }
-  /* largeur fixe des champs heure et nombre (grand écran) : ici ils se partagent la colonne */
-  .windows .filters select,
-  .windows .filters input,
-  .windows .filters input[type="number"],
-  .windows .filters input[type="time"] { width: 100%; min-width: 0; min-height: 2.5rem; font-size: 16px; }
-  .windows .filters .range > input { flex: 1 1 0; }
-  .windows .filters select[data-f="day"] { max-width: none; }
-  .windows .filters .range,
-  .windows .filters .range.stack { flex-direction: row; }
-  .reset-filters { min-height: 2.5rem; font-size: 0.85rem; }
-
-  /* Cartes */
-  .windows tbody tr {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.35rem 1rem;
-    margin-bottom: 0.6rem;
-    padding: 0.75rem;
-    border: 0;
-    border-radius: 12px;
-    background: var(--surface);
-    box-shadow: 0 2px 8px rgba(7, 59, 76, 0.08);
-  }
-  .windows tbody tr.weekend { background: var(--weekend-bg); }
-  .windows tbody tr.is-picked { background: var(--picked-bg); }   /* après weekend : le grisé l'emporte */
-  .windows tbody tr.is-picked > td:not(.c-sun):not(.c-pick) { background: none; }
-
-  .windows tbody th,
-  .windows tbody td {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0;
-    text-align: left;
-  }
-  .windows tbody td[data-label]::before {
-    content: attr(data-label);
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--blue-deep);
-  }
-
-  /* Date en titre de carte ; répétée (via data-day) quand la ligne n'est pas la 1re du jour */
-  .windows .c-date { grid-column: 1 / -1; display: block; font-size: 1rem; }
-  .windows tr.vacances .c-date { padding-left: 0.5rem; }
-  .windows tbody tr:not(.day-start)::before {
-    content: attr(data-day);
-    grid-column: 1 / -1;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--blue-deep);
-  }
-  .windows .c-win { grid-column: 1 / -1; }
-  .windows td.empty { grid-column: 1 / -1; justify-content: center; }
-
-  /* Choix du créneau : pleine largeur, gros boutons */
-  .windows td.c-pick {
-    grid-column: 1 / -1;
-    margin-top: 0.2rem;
-    padding-top: 0.6rem;
-    border-top: 1px solid var(--line);
-    background: none;
-  }
-  .windows td.c-pick::before { content: none; }
-  /* plusieurs créneaux sur l'étale : un par ligne, puis la liste « + Autre… » sur toute la largeur */
-  .windows td.c-pick { flex-wrap: wrap; align-items: center; }
-  .windows td.c-pick .pick-item { flex: 1 1 100%; margin-bottom: 0; white-space: normal; }
-  .windows td.c-pick .pick-item .unpick { margin-left: auto; }
-  .windows td.c-pick .unavailable-tag { flex: 1 1 100%; }
-  .windows td.c-pick select { flex: 1; max-width: none; min-height: 2.75rem; font-size: 16px; }
-  .windows td.c-pick .unpick { min-width: 2.75rem; min-height: 2.75rem; }
 }
 
 /* --- Administration : responsive -------------------------------------------
@@ -1409,18 +1132,6 @@ tr.cancelled { background: #fdf0ee; }
   .panel { padding: 1rem; }
   .account-btn { display: inline-flex; align-items: center; min-height: 2.5rem; }
 
-  /* Onglets : une seule ligne qui défile (le filet du bas passe en ombre interne
-     pour ne pas être rogné par le défilement) */
-  .tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    border-bottom: 0;
-    box-shadow: inset 0 -2px 0 var(--line);
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tabs [role="tab"] { flex: 0 0 auto; margin-bottom: 0; padding: 0.7rem 0.8rem; white-space: nowrap; }
 
   /* Champs : 16 px (pas de zoom iOS) et hauteur tactile */
   .admin-main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]), select),
@@ -1643,15 +1354,10 @@ main.unsub-main { max-width: 40rem; }
 .reg-rank { font-weight: 700; color: #6b4a00; }
 
 /* Étale dans une plage d'indisponibilité de la structure (recherche) : hachurée, sans liste de choix */
-.windows tbody tr.is-unavailable > td:not(.c-sun) {
-  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(7, 59, 76, 0.06) 6px 12px);
-}
 .unavailable-tag { display: inline-block; font-size: 0.78rem; font-weight: 600; color: #8a5a00; white-space: normal; }
 .unavailable-reason { font-weight: 400; }
 
 /* Plusieurs créneaux choisis sur une même étale (recherche) : un choix par ligne dans la cellule */
-.windows .c-pick .pick-item { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.25rem; white-space: nowrap; }
-.windows .c-pick .pick-note { font-size: 0.8rem; color: var(--blue-deep); white-space: normal; }
 
 /* Plages d'indisponibilité (créneaux choisis) : bandeau, jours hachurés du calendrier, mention du jour */
 .unav-note { margin: 0 0 0.75rem; padding: 0.5rem 0.8rem; border-left: 4px solid #e9a23b; background: #fff7e8; border-radius: 6px; font-size: 0.9rem; }
@@ -1697,10 +1403,6 @@ main.unsub-main { max-width: 40rem; }
 .water-form legend { font-weight: 600; padding: 0 0.3rem; }
 /* créneau de hauteur d'eau dans les créneaux choisis */
 .kind.water { width: auto; padding: 0.05rem 0.35rem; background: #e3f1fb; color: var(--brand); white-space: nowrap; }
-/* petit écran : le bouton « Effacer les filtres » occupe toute la largeur, en bas du bloc de filtres */
-@media (max-width: 700px) {
-  .windows tr.filters th.c-reset { grid-column: 1 / -1; order: 1; }
-}
 
 /* --- Pages d'aide -------------------------------------------------------- */
 main.help-main { max-width: 52rem; }
@@ -2080,7 +1782,6 @@ code.cron { font-size: 0.72rem; font-weight: 400; }
 :root[data-theme="dark"] .slot-weather { color: #8fc3d6; }
 :root[data-theme="dark"] .slot-weather.weather-strong { color: #ff9a6b; }
 :root[data-theme="dark"] .kpi { box-shadow: none; border: 1px solid var(--line); }
-:root[data-theme="dark"] .windows tbody tr { box-shadow: none; }
 :root[data-theme="dark"] code, :root[data-theme="dark"] .help-article code { background: var(--surface-2); color: var(--text); }
 :root[data-theme="dark"] img.structure-logo, :root[data-theme="dark"] .licence-qr, :root[data-theme="dark"] .totp-qr { background: #fff; }
 :root[data-theme="dark"] .map { background: #10232b; }
@@ -2546,3 +2247,176 @@ main.map-main, .with-nav main.map-main { max-width: none; gap: 0; padding: 0; }
   .with-nav body.map-body .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media print { .map-stage { position: static; } .map-days, .map-switch { display: none; } }
+
+/* ==== Recherches (index.html, hauteurs.html) ==== */
+.controls { align-items: end; }
+.controls fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.field legend, .field .field-label, label.field { font-size: 0.85rem; font-weight: 600; color: var(--blue-deep); }
+.field legend { margin-bottom: 0.35rem; padding: 0; }
+.controls .field select, .controls .field input { width: 100%; min-width: 0; box-sizing: border-box; }
+.controls .field > :is(select, input[type="date"]) { min-height: 2.9rem; }
+.controls .field > input[type="range"] { min-height: 2.9rem; margin: 0; }
+.seg { display: flex; padding: 0.2rem; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--input-bg); }
+.seg label { position: relative; flex: 1 1 auto; }
+.seg input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 0.6rem 0.5rem; border-radius: 9px; text-align: center; font-size: 0.88rem; line-height: 1.25; white-space: nowrap; color: var(--blue-deep); }
+.seg input:checked + span { background: var(--brand); color: #fff; }
+.seg input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+button#search { min-height: 2.9rem; padding: 0.6rem 1.4rem; border: 0; border-radius: 12px; background: var(--teal); color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; }
+button#search:hover { filter: brightness(0.95); }
+.prefs-bar { border-top: 1px solid var(--line); padding-top: 0.9rem; }
+.search-recap { display: none; }
+
+.results-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; }
+.results-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.results-tools [hidden] { display: none; }
+.results #status { margin: 0; }
+.search-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.9rem; align-items: end; }
+.search-filters[hidden] { display: none; }
+.search-filters :is(select, input) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 2.6rem; padding: 0.4rem 0.55rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--input-bg); color: var(--text); font: inherit; font-weight: 400; font-size: 0.92rem; }
+.search-filters .is-active { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.search-filters .range { display: flex; gap: 0.35rem; }
+.results:not(.show-rdv) .c-rdv { display: none; }
+
+table.windows { width: 100%; border-collapse: collapse; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.results .table-wrap { border: 0; border-radius: 0; background: none; }
+.windows :is(th, td) { padding: 0.6rem; text-align: left; white-space: nowrap; }
+.windows thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.windows abbr { text-decoration: none; cursor: help; }
+.windows tbody tr { border-top: 1px solid var(--line); }
+.windows tbody tr.weekend { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); }
+.windows tbody tr.is-picked { background: color-mix(in srgb, var(--teal) 13%, var(--surface)); }
+.windows tbody tr.is-unavailable { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(120, 140, 150, 0.14) 6px 12px); }
+.windows .c-date { font-weight: 700; color: var(--blue-deep); }
+.windows tr:not(.day-start) .c-date { font-weight: 500; }
+.windows tr.ferie .c-date { color: var(--coral); }
+.windows tr.vacances .c-date { box-shadow: inset 4px 0 0 var(--violet); }
+.windows td.c-rdv { font-family: "Sora", -apple-system, "Segoe UI", sans-serif; font-weight: 700; font-size: 1.1rem; color: var(--blue-deep); }
+.windows .c-tide { font-weight: 600; }
+.windows :is(.c-win, .c-sun) { font-size: 0.88rem; color: var(--muted); }
+.windows .c-sun small { display: block; font-size: 0.78rem; }
+.windows .coef:not(.ve, .me) { min-width: 0; padding: 0; font-weight: 400; }
+.windows td.empty { padding: 1.5rem; text-align: center; white-space: normal; color: var(--muted); }
+.tide-pill { display: inline-block; margin-right: 0.35rem; padding: 0.2rem 0.6rem; border-radius: 99px; font-size: 0.8rem; font-weight: 600; }
+.tide-pill.PM { background: var(--brand); color: #fff; }
+.tide-pill.BM { background: color-mix(in srgb, var(--blue) 18%, var(--surface)); color: var(--blue-deep); }
+.windows .c-pick select { max-width: 9.5rem; min-height: 2.5rem; padding: 0.35rem 0.6rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--input-bg); color: var(--blue-deep); font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+.windows .pick-item { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.25rem; }
+.windows .pick-note { font-size: 0.8rem; color: var(--blue-deep); white-space: normal; }
+.swatch-picked { background: color-mix(in srgb, var(--teal) 30%, var(--surface)); border: 1px solid var(--teal); }
+
+@media (min-width: 1001px) {
+  .controls { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .controls .field { grid-column: span 3; }
+  .controls .field-tide { grid-column: span 4; }
+  .controls button#search { grid-column: span 2; }
+}
+@media (max-width: 700px) {
+  .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .controls .field { grid-column: 1 / -1; }
+  .controls .field:has(> input[type="date"]) { grid-column: span 1; }
+  .controls button#search { grid-column: 1 / -1; }
+  .seg span { font-size: 0.85rem; padding: 0.65rem 0.2rem; }
+  .controls.folded { display: none; }
+  .search-recap:not([hidden]) {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-width: 0; padding: 0.7rem 1rem;
+    border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--blue-deep); font: inherit; text-align: left; cursor: pointer;
+  }
+  .search-recap > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .search-recap small { display: block; color: var(--muted); }
+  .recap-edit { font-weight: 600; color: var(--blue-deep); text-decoration: underline; }
+  .results-tools { width: 100%; margin: 0; }
+  .results-tools > * { flex: 1 1 auto; }
+  .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-filters :is(select, input) { font-size: 16px; }
+  .search-filters { grid-auto-flow: dense; }
+  .search-filters .field:has(.range), .search-filters .reset-filters { grid-column: 1 / -1; }
+  .search-filters .reset-filters { order: 1; }
+
+  /* une carte par étale : date et RDV, étale, hauteur et coefficient ; le choix à droite */
+  table.windows, .windows tbody { display: block; }
+  .windows thead { display: none; }
+  .windows tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.8rem; position: relative; margin-bottom: 0.7rem; padding: 0.9rem 1rem; border: 0; border-radius: 18px; background: var(--panel); }
+  .windows tbody :is(th, td) { padding: 0; white-space: normal; }
+  .windows tbody .c-date { font-family: "Sora", -apple-system, "Segoe UI", sans-serif; font-size: 1.05rem; font-weight: 700; }
+  .windows tbody tr.vacances .c-date { box-shadow: none; }
+  .windows tbody tr.vacances { box-shadow: inset 4px 0 0 var(--violet); }
+  .windows .ferie-name { display: inline; margin-left: 0.4rem; }
+  .windows td.c-rdv::before { content: "RDV "; }
+  .windows td.c-rdv { font-size: 1.05rem; }
+  .windows td.c-tide { flex: 1 1 100%; }
+  .windows td.c-coef::before { content: "coef "; }
+  .windows :is(.c-height, .c-coef, .c-duration) { color: var(--muted); font-size: 0.92rem; }
+  .windows .c-height[data-label]::before, .windows .c-win::before, .windows .c-sun::before { content: attr(data-label) " "; }
+  .windows .c-height[data-label]::before { text-transform: lowercase; }
+  .windows :is(.c-win, .c-sun) { flex: 1 1 100%; font-size: 0.82rem; }
+  .windows .c-sun small { display: inline; margin-left: 0.4rem; font-size: inherit; }
+  .windows td.c-pick { flex: 1 1 100%; margin-top: 0.35rem; }
+  .windows td.c-pick:empty { display: none; }
+  .windows .c-pick select { width: 100%; max-width: none; min-height: 2.75rem; font-size: 16px; }
+  .windows .pick-item .unpick { min-width: 2.75rem; min-height: 2.75rem; margin-left: auto; }
+  .windows td.empty { flex: 1; }
+}
+
+@media (min-width: 701px) and (max-width: 1200px) { .windows :is(th, td) { padding-inline: 0.4rem; } table.windows { font-size: 0.88rem; } .windows .c-pick select { max-width: 7.5rem; } }
+
+/* ==== Administration : menu en trois groupes (à gauche ; en liste sous 1200 px) ==== */
+.tab-panel { min-width: 0; }
+.admin-content { display: grid; gap: 1.5rem; min-width: 0; }
+.admin-content > * { min-width: 0; }
+.admin .flash { margin: 0; min-height: 0; }
+.admin .flash:empty { position: absolute; }
+.at-menu .admin-content { display: none; }
+.admin-nav { display: grid; align-content: start; gap: 1.2rem; }
+.tab-group-label { margin: 0 0 0.25rem; padding: 0 0.75rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.tab-group-label span { font-weight: 400; }
+.admin-nav .tabs { display: grid; gap: 0.1rem; }
+.admin-nav [role="tab"] { min-height: 2.6rem; padding: 0.4rem 0.75rem; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.admin-nav [role="tab"][hidden] { display: none; }
+.admin-nav [role="tab"]:hover { background: var(--panel); }
+.admin-nav [role="tab"][aria-selected="true"] { background: var(--brand); color: #fff; font-weight: 600; }
+.tab-group-super { padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.tab-group-super .tab-group-label { color: #a93226; }
+:root[data-theme="dark"] .tab-group-super .tab-group-label { color: #f0a69b; }
+.admin-scope { margin: 0; padding: 0 0.75rem; font-size: 0.82rem; color: var(--muted); }
+.admin-back { display: none; }
+@media (min-width: 1200px) {
+  .admin-body { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); column-gap: 2rem; align-items: start; }
+  .admin-nav { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; scrollbar-width: thin; }
+}
+@media (max-width: 1199px) {
+  .admin:not(.at-menu) .admin-nav { display: none; }
+  .admin:not(.at-menu) .admin-back { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
+  .admin-back button { min-height: 2.75rem; padding: 0 0.9rem 0 0.6rem; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--blue-deep); font: inherit; font-weight: 600; cursor: pointer; }
+  .admin-back b { font-family: "Sora", -apple-system, "Segoe UI", sans-serif; font-size: 1.15rem; color: var(--blue-deep); }
+  .admin-nav .tabs { gap: 0; overflow: hidden; border-radius: 16px; background: var(--panel); }
+  .admin-nav [role="tab"] { display: flex; align-items: center; gap: 0.5rem; min-height: 3.1rem; padding: 0.5rem 1rem; border-radius: 0; }
+  .admin-nav [role="tab"]::after { content: "›"; margin-left: auto; color: var(--muted); }
+  .admin-nav [role="tab"]:not(:last-child) { border-bottom: 1px solid var(--line); }
+  .admin-nav .tab-group-label { padding: 0 0.3rem; font-family: "Sora", -apple-system, "Segoe UI", sans-serif; font-weight: 700; font-size: 1rem; color: var(--blue-deep); }
+}
+@media (min-width: 701px) and (max-width: 1199px) { .admin-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tab-group-super, .admin-scope { grid-column: 1 / -1; } .tab-group-super .tabs { grid-template-columns: repeat(2, 1fr); } }
+
+/* Utilisateurs : actions en tête, une ligne par compte, « Gérer » */
+.users-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.users-actions [aria-expanded="true"] { box-shadow: 0 0 0 2px var(--blue); }
+.create-user[hidden], .import-panel[hidden] { display: none; }
+.users-list .who { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+.users-list .who > span:last-child { min-width: 0; }
+.user-initials { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: color-mix(in srgb, var(--blue) 18%, var(--surface)); color: var(--blue-deep); font-weight: 700; font-size: 0.9rem; }
+.users-list .user-sub { margin: 0; overflow-wrap: anywhere; }
+.users-list .user-sub a { color: inherit; text-decoration: none; }
+.users-list .user-sub a:hover { text-decoration: underline; }
+.users-list td.roles { white-space: normal; }
+.action-list { display: grid; gap: 0.5rem; margin: 0.8rem 0; }
+.action-list > * { box-sizing: border-box; min-height: 2.75rem; text-align: left; text-decoration: none; }
+@media (max-width: 700px) { .users-filters label { flex: 1 1 8rem; min-width: 0; } .users-filters select { width: 100%; min-width: 0; } }
+@media (max-width: 700px) {
+  .users-actions > button { flex: 1 1 auto; }
+  .users-list tbody tr { position: relative; }
+  .users-list tbody td.col-check { position: absolute; top: 0.9rem; right: 0.9rem; z-index: 1; }
+  .users-list .who { padding-right: 2.2rem; }
+}
+.users-list td.actions { vertical-align: middle; }
+@media (min-width: 701px) { .users-list td.actions { display: table-cell; text-align: right; } }
+:root[data-theme="dark"] .tag-admin { color: #073b4c; }

@@ -84,14 +84,21 @@ const SUPER_TABS = ["dashboard", "structures", "ports", "donnees", "communicatio
 let TABS = ALL_TABS;       // onglets accessibles au compte connecté
 let activeTab = null;
 
+// Écran étroit : le menu et chaque rubrique sont deux écrans ; sans rubrique dans l'adresse, c'est le menu
+const compact = matchMedia("(max-width: 1199px)");
+let fromMenu = false;        // rubrique ouverte depuis le menu : « Menu » revient en arrière
+
 function showTab(name) {
-  if (!TABS.includes(name)) name = TABS[0];
+  if (!TABS.includes(name)) name = compact.matches ? null : TABS[0];
   activeTab = name;
+  adminEl.classList.toggle("at-menu", !name);
+  $("admin-tab-name").textContent = name ? document.querySelector(`[role=tab][data-tab="${name}"]`).firstChild.textContent.trim() : "";
+  if (!name) fromMenu = false;
   for (const btn of document.querySelectorAll("[role=tab]")) {
     btn.setAttribute("aria-selected", String(btn.dataset.tab === name));
   }
   for (const t of ALL_TABS) $(`tab-${t}`).hidden = t !== name;
-  if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
+  if (name && location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
   if (name === "dashboard") loadDashboard();
   if (name === "activite") loadHome();
   if (name === "fiche") loadFiche();
@@ -111,8 +118,20 @@ function showTab(name) {
 
 document.querySelector(".tab-groups").addEventListener("click", e => {
   const btn = e.target.closest("[role=tab]");
-  if (btn) showTab(btn.dataset.tab);
+  if (!btn) return;
+  if (!activeTab) {
+    fromMenu = true;
+    history.pushState(null, "", `#${btn.dataset.tab}`);
+    scrollTo(0, 0);
+  }
+  showTab(btn.dataset.tab);
 });
+$("admin-back").addEventListener("click", () => {
+  if (fromMenu) { history.back(); return; }      // → hashchange
+  history.replaceState(null, "", location.pathname);
+  showTab("");
+});
+compact.addEventListener("change", () => { if (!compact.matches && !activeTab && Session.user?.can.admin_area) showTab(""); });
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 document.addEventListener("click", e => {
   const btn = e.target.closest("[data-goto-tab]");
@@ -595,6 +614,7 @@ function renderRequests() {
 // Formulaire « Ajouter un utilisateur » prérempli avec le contact, administrateur de la structure créée
 function prepareAccount(r) {
   showTab("utilisateurs");
+  reveal("create-user");
   const [first, ...rest] = r.contact_name.split(" ");
   createForm.first_name.value = rest.length ? first : "";
   createForm.last_name.value = rest.length ? rest.join(" ") : first;
@@ -3122,6 +3142,22 @@ const mailOn = () => !!Session.config.password_reset;
 
 let users = [];
 
+// « Ajouter », « Inviter », « Importer » : un formulaire ouvert à la fois
+function reveal(id) {
+  for (const btn of document.querySelectorAll("[data-reveal]")) {
+    const on = btn.dataset.reveal === id;
+    $(btn.dataset.reveal).hidden = !on;
+    btn.setAttribute("aria-expanded", String(on));
+  }
+}
+document.querySelector(".users-actions").addEventListener("click", e => {
+  const btn = e.target.closest("[data-reveal]");
+  if (!btn) return;
+  const id = btn.dataset.reveal, open = $(id).hidden;
+  reveal(open ? id : null);
+  if (open) $(id).querySelector("input, select")?.focus();
+});
+
 const ROLE_LABELS = Session.ROLE_LABELS;
 
 function roleCell(u) {
@@ -3231,33 +3267,25 @@ function renderUsers() {
   const filtered = q || ["users-role", "users-profile", "users-caci", "users-state"].some(id => $(id).value);
   usersBody.innerHTML = shown.length ? shown.map(u => {
     const self = u.id === me.id;
-    const contact = [
-      u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>` : `<span class="muted">pas d'e-mail</span>`,
+    const sub = [
+      esc(u.username),
+      u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>` : "pas d'e-mail",
       u.phone ? `<a href="tel:${esc(u.phone.replace(/\s/g, ""))}">${esc(u.phone)}</a>` : "",
-    ].filter(Boolean).join("<br>");
+    ].filter(Boolean);
+    const initials = [u.first_name, u.last_name].map(x => (x || "")[0] || "").join("") || u.username.slice(0, 2);
     return `
       <tr data-id="${u.id}">
         <td class="col-check">${self ? "" : `<input type="checkbox" data-check value="${u.id}"${checkedUsers.has(u.id) ? " checked" : ""} aria-label="Cocher ${esc(u.display_name)}">`}</td>
-        <th scope="row">
-          <span class="user-name">${esc(u.display_name)}</span>${self ? ` <span class="tag">vous</span>` : ""}
-          <span class="user-sub">${esc(u.username)}</span>
-          ${statusTags(u)}
-        </th>
-        <td class="contact" data-label="Contact">${contact}</td>
-        <td data-label="Structure">${u.structure ? esc(u.structure.name) : `<span class="muted">–</span>`}</td>
-        <td data-label="Rôle">${roleCell(u)}</td>
+        <th scope="row"><div class="who"><span class="user-initials" aria-hidden="true">${esc(initials.toUpperCase())}</span>
+          <span><span class="user-name">${esc(u.display_name)}</span>${self ? ` <span class="tag">vous</span>` : ""} ${statusTags(u)}
+            <span class="user-sub">${sub.join(" · ")}</span></span></div></th>
+        ${isSuper() ? `<td data-label="Structure">${u.structure ? esc(u.structure.name) : `<span class="muted">–</span>`}</td>` : ""}
+        <td class="roles" data-label="Rôle">${roleCell(u)}</td>
         <td data-label="Dernière connexion" title="Compte créé le ${stamp(u.created_at)}">${u.last_login_at ? stamp(u.last_login_at) : `<span class="muted">jamais</span>`}</td>
-        <td class="actions">
-          <button type="button" class="btn-quiet" data-act="edit">Modifier</button>
-          ${self || isShared(u) ? "" : `<button type="button" class="btn-quiet" data-act="password">Mot de passe…</button>`}
-          ${canImpersonate(u, self) ? `<button type="button" class="btn-quiet" data-act="impersonate" title="Voir et utiliser Calendive avec ce compte (l'aider, l'inscrire…), puis revenir au vôtre">Se connecter en tant que…</button>` : ""}
-          ${isSuper() ? `<button type="button" class="btn-quiet" data-act="security" title="Suspension, sessions, double authentification, export des données">Sécurité…</button>`
-            : `<a class="btn-quiet btn-small" href="/api/admin/users/${u.id}/export" download title="Données du compte (demande d'accès RGPD), en JSON">Exporter</a>`}
-          ${self ? "" : deleteButtons(u)}
-        </td>
+        <td class="actions"><button type="button" class="btn-secondary" data-act="manage" aria-label="Gérer ${esc(u.display_name)}">Gérer</button></td>
       </tr>`;
   }).join("")
-    : `<tr><td colspan="7" class="empty">${filtered ? "Aucun compte ne correspond à la recherche." : "Aucun compte."}</td></tr>`;
+    : `<tr><td colspan="${isSuper() ? 6 : 5}" class="empty">${filtered ? "Aucun compte ne correspond à la recherche." : "Aucun compte."}</td></tr>`;
   usersStatus.textContent = filtered ? `${shown.length} compte(s) sur ${users.length}.` : `${users.length} compte(s).`;
   renderBulk();
 }
@@ -3395,12 +3423,14 @@ $("join-list").addEventListener("click", async e => {
         createForm.phone.value = r.phone || "";
         createForm.role.value = "viewer";
         for (const name of ["first_name", "last_name", "email"]) createForm[name].dispatchEvent(new Event("input", { bubbles: true }));
+        reveal("create-user");
         createForm.scrollIntoView({ block: "start" });
         flash(`Compte de ${esc(r.first_name)} ${esc(r.last_name)} prérempli : choisissez le rôle et le mot de passe, puis validez. La demande sera classée.`);
         break;
       case "join-invite":
         joinPending = r.id;
         inviteForm.email.value = r.email;
+        reveal("invite-panel");
         inviteForm.scrollIntoView({ block: "start" });
         flash(`Invitation préparée pour ${esc(r.email)} : validez pour l'envoyer. La demande sera classée.`);
         break;
@@ -3778,13 +3808,45 @@ function askPassword(user) {
   sync();
 }
 
-usersBody.addEventListener("click", async e => {
-  const btn = e.target.closest("button[data-act]");
-  if (!btn) return;
-  const user = users.find(u => u.id === Number(btn.closest("tr").dataset.id));
-  if (!user) return;
+// « Gérer » : toutes les actions possibles sur un compte
+function manageUser(u) {
+  const self = u.id === Session.user.id;
+  const d = document.createElement("dialog");
+  d.className = "account-dialog";
+  d.innerHTML = `
+    <form method="dialog">
+      <h2>${esc(u.display_name)}</h2>
+      <p class="dialog-hint">${esc([u.username, u.email, u.phone].filter(Boolean).join(" · "))}</p>
+      <div class="action-list">
+        <button type="button" class="btn-secondary" data-act="edit">Modifier</button>
+        ${self || isShared(u) ? "" : `<button type="button" class="btn-secondary" data-act="password">Mot de passe…</button>`}
+        ${canImpersonate(u, self) ? `<button type="button" class="btn-secondary" data-act="impersonate" title="Voir et utiliser Calendive avec ce compte (l'aider, l'inscrire…), puis revenir au vôtre">Se connecter en tant que…</button>` : ""}
+        ${isSuper() ? `<button type="button" class="btn-secondary" data-act="security">Sécurité : suspension, sessions, double authentification…</button>`
+          : `<a class="btn-secondary" href="/api/admin/users/${u.id}/export" download title="Données du compte (demande d'accès RGPD), en JSON">Exporter ses données (RGPD)</a>`}
+        ${self ? "" : deleteButtons(u)}
+      </div>
+      <div class="dialog-actions"><button type="submit" class="btn-quiet">Fermer</button></div>
+    </form>`;
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  d.addEventListener("click", e => {
+    const act = e.target.closest("button[data-act]")?.dataset.act;
+    if (!act) return;
+    d.close();
+    userAction(u, act);
+  });
+  d.showModal();
+}
+
+usersBody.addEventListener("click", e => {
+  const btn = e.target.closest("button[data-act=manage]");
+  const user = btn && users.find(u => u.id === Number(btn.closest("tr").dataset.id));
+  if (user) manageUser(user);
+});
+
+async function userAction(user, act) {
   try {
-    switch (btn.dataset.act) {
+    switch (act) {
       case "password":
         askPassword(user);
         return;
@@ -3812,7 +3874,7 @@ usersBody.addEventListener("click", async e => {
   } catch (err) {
     usersStatus.textContent = err.message;
   }
-});
+}
 
 // ---- Sécurité d'un compte, doublons, comptes inactifs (super administrateur) ----
 

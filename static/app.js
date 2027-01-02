@@ -1,7 +1,11 @@
 const portSelect = document.getElementById("port");
 const startInput = document.getElementById("start");
 const endInput = document.getElementById("end");
-const tidePhaseSelect = document.getElementById("tide_phase");
+// « Les deux / Pleine mer / Basse mer » : boutons radio, lus et réglés comme une liste
+const tidePhaseSelect = {
+  get value() { return document.querySelector("[name=tide_phase]:checked").value; },
+  set value(v) { const el = document.querySelector(`[name=tide_phase][value="${CSS.escape(v)}"]`); if (el) el.checked = true; },
+};
 const maxCoefInput = document.getElementById("max_coefficient");
 const coefVal = document.getElementById("coef_val");
 const marginInput = document.getElementById("margin_minutes");
@@ -11,6 +15,10 @@ const searchBtn = document.getElementById("search");
 const statusEl = document.getElementById("status");
 const resultsEl = document.getElementById("results-list");
 const exportBtn = document.getElementById("export-xlsx");
+const filterBtn = document.getElementById("filter-toggle");
+const filtersEl = document.getElementById("filters");
+const foundEl = document.getElementById("found");
+const KINDS = { PM: "Pleine mer", BM: "Basse mer" };
 
 maxCoefInput.addEventListener("input", () => coefVal.textContent = maxCoefInput.value);
 marginInput.addEventListener("input", () => marginVal.textContent = marginInput.value);
@@ -56,10 +64,6 @@ function dayDecorations(day) {
   return { classes: classes.join(" "), notes, title: escapeHtml(titles.join(" · ")) };
 }
 
-function show(v) {
-  return v ?? "–";
-}
-
 function todayISO(offsetDays = 0) {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
@@ -91,11 +95,6 @@ function coefClass(c) {
   return "";
 }
 
-function pair(a, b) {
-  if (!a && !b) return "–";
-  return `${show(a)}<span class="sep">/</span>${show(b)}`;
-}
-
 // RDV : réservé aux comptes connectés (absent des résultats d'un visiteur)
 const hasRdv = data => data?.rdv_offset_minutes != null;
 
@@ -117,70 +116,18 @@ const TABLE_HEAD = `
     <tr>
       <th scope="col">Date</th>
       <th scope="col" class="c-rdv"><abbr class="rdv-abbr" title="${rdvTitle(120)}">RDV</abbr></th>
-      <th scope="col"><abbr title="Étale de pleine mer (PM) ou de basse mer (BM)">Étale</abbr></th>
-      <th scope="col" class="num"><abbr title="Hauteur d'eau à l'étale, en mètres">H (m)</abbr></th>
-      <th scope="col" class="num"><abbr title="Coefficient de marée (indicatif)">Coef</abbr></th>
+      <th scope="col">Étale</th>
+      <th scope="col">Hauteur</th>
+      <th scope="col"><abbr title="Coefficient de marée (indicatif)">Coef</abbr></th>
       <th scope="col"><abbr title="Fenêtre de plongée : étale ± marge">Fenêtre</abbr></th>
-      <th scope="col"><abbr title="Lever / coucher du soleil">Soleil</abbr></th>
-      <th scope="col"><abbr title="Aube / crépuscule nautique (soleil à −12°)">Naut.</abbr></th>
+      <th scope="col"><abbr title="Lever et coucher du soleil ; dessous, aube et crépuscule nautiques (soleil à −12°)">Soleil</abbr></th>
       <th scope="col" class="c-pick-head">Choix</th>
-    </tr>
-    <tr class="filters">
-      <th data-label="Jour">
-        <select data-f="day" aria-label="Filtrer par type de jour">
-          <option value="">Tous</option>
-          <option value="off">Week-end ou férié</option>
-          <option value="weekend">Week-end</option>
-          <option value="ferie">Férié</option>
-          <option value="vacances">Vacances</option>
-          <option value="semaine">En semaine</option>
-          <option value="deux" title="Jours où au moins deux étales restent affichées (avec les autres filtres) : deux plongées dans la journée">Deux plongées</option>
-        </select>
-      </th>
-      <th class="c-rdv" data-label="RDV">
-        <div class="range stack">
-          <input type="time" data-f="rdvMin" aria-label="RDV à partir de" title="RDV à partir de">
-          <input type="time" data-f="rdvMax" aria-label="RDV jusqu'à" title="RDV jusqu'à">
-        </div>
-      </th>
-      <th data-label="Étale">
-        <select data-f="kind" aria-label="Filtrer par étale">
-          <option value="">Tous</option>
-          <option value="PM">PM</option>
-          <option value="BM">BM</option>
-        </select>
-      </th>
-      <th class="num" data-label="Hauteur (m)">
-        <div class="range">
-          <input type="number" data-f="hMin" step="0.1" placeholder="min" aria-label="Hauteur minimale (m)">
-          <input type="number" data-f="hMax" step="0.1" placeholder="max" aria-label="Hauteur maximale (m)">
-        </div>
-      </th>
-      <th class="num" data-label="Coefficient">
-        <div class="range">
-          <input type="number" data-f="coefMin" min="20" max="120" step="1" placeholder="min" aria-label="Coefficient minimal">
-          <input type="number" data-f="coefMax" min="20" max="120" step="1" placeholder="max" aria-label="Coefficient maximal">
-        </div>
-      </th>
-      <th colspan="3">
-        <button type="button" class="reset-filters" disabled>Effacer les filtres</button>
-      </th>
-      <th class="c-pick-head" data-label="Choix">
-        <select data-f="pick" aria-label="Filtrer par choix">
-          <option value="">Tous</option>
-          <option value="free">Non choisis</option>
-          <option value="picked">Choisis</option>
-        </select>
-      </th>
     </tr>
   </thead>`;
 
 const LEGEND = `
   <p class="legend">
-    <span><b>PM</b>/<b>BM</b> pleine/basse mer</span>
-    <span><b>H</b> hauteur d'eau</span>
-    <span><b>Soleil</b> lever/coucher</span>
-    <span><b>Naut.</b> aube/crépuscule nautique</span>
+    <span><b>Soleil</b> lever et coucher, puis aube et crépuscule nautiques</span>
     <span class="c-rdv"><b>J-1</b> RDV la veille</span>
     <span><span class="coef ve">VE</span> coef ≥ 90</span>
     <span><span class="coef me">ME</span> coef ≤ 50</span>
@@ -190,23 +137,11 @@ const LEGEND = `
     <span><span class="swatch swatch-picked"></span>créneau déjà choisi</span>
   </p>`;
 
-// ---- Filtres de la ligne de titre (côté client, sur les résultats déjà chargés) ----
+// ---- Filtres (côté client, sur les résultats déjà chargés) ----
 
 let lastData = null;
 let lastShown = [];   // créneaux affichés (filtres compris) : ce que l'export reprend
 let tableEl = null;
-// Filtres de colonnes à appliquer dès que le tableau existe (préférences chargées avant la 1re recherche)
-let pendingFilters = {};
-
-function readFilters() {
-  const f = {};
-  for (const el of tableEl.tHead.querySelectorAll("[data-f]")) {
-    f[el.dataset.f] = el.value;
-    el.classList.toggle("is-active", el.value !== "");
-  }
-  return f;
-}
-
 const toNum = v => (v === "" || v == null ? null : Number(v));
 
 function inRange(v, min, max) {
@@ -260,37 +195,26 @@ function applyFilters(results, f) {
   return kept.filter(r => perDay.get(r.date) >= 2);
 }
 
-function buildRows(results) {
-  // Regroupe par jour : date et heures de soleil fusionnées sur les lignes du jour
-  const byDay = new Map();
-  for (const r of results) {
-    if (!byDay.has(r.date)) byDay.set(r.date, []);
-    byDay.get(r.date).push(r);
-  }
+const span = (a, b) => (a && b ? `${a} à ${b}` : a || b || "–");
 
-  const rows = [];
-  for (const [day, items] of byDay) {
-    const span = items.length;
-    const sun = items[0].sun || {};
-    const deco = dayDecorations(items[0].day);
-    items.forEach((r, i) => {
-      const first = i === 0;
-      const picked = pickedFor(r);
-      rows.push(`
-        <tr class="${[first ? "day-start" : "", deco.classes, picked.length ? "is-picked" : "", r.unavailable ? "is-unavailable" : ""].join(" ").trim()}" data-key="${escapeHtml(slotKey(r))}" data-day="${escapeHtml(formatDay(day))}">
-          ${first ? `<th scope="row" rowspan="${span}" class="c-date"${deco.title ? ` title="${deco.title}"` : ""}>${formatDay(day)}${deco.notes}</th>` : ""}
-          <td class="c-rdv" data-label="RDV">${rdvCell(r)}</td>
-          <td class="c-tide" data-label="Étale"><span class="kind ${r.kind}">${r.kind}</span>${r.time}</td>
-          <td class="num" data-label="Hauteur">${fmtHeight(r.height_m)}</td>
-          <td class="num" data-label="Coef"><span class="coef ${coefClass(r.coefficient)}">${fmtCoef(r.coefficient)}</span></td>
-          <td class="c-win" data-label="Fenêtre">${r.window.start}–${r.window.end}</td>
-          ${first ? `<td rowspan="${span}" class="c-sun" data-label="Soleil">${pair(sun.sunrise, sun.sunset)}</td>` : ""}
-          ${first ? `<td rowspan="${span}" class="c-sun" data-label="Nautique">${pair(sun.nautical_dawn, sun.nautical_dusk)}</td>` : ""}
-          <td class="c-pick" data-label="Choix">${pickCell(picked, r.unavailable)}</td>
-        </tr>`);
-    });
-  }
-  return rows.join("");
+function buildRows(results) {
+  let previous = null;
+  return results.map(r => {
+    const first = r.date !== previous;
+    previous = r.date;
+    const sun = r.sun || {}, deco = dayDecorations(r.day), picked = pickedFor(r);
+    return `
+      <tr class="${[first ? "day-start" : "", deco.classes, picked.length ? "is-picked" : "", r.unavailable ? "is-unavailable" : ""].join(" ").trim()}" data-key="${escapeHtml(slotKey(r))}">
+        <th scope="row" class="c-date"${deco.title ? ` title="${deco.title}"` : ""}>${formatDay(r.date)}${deco.notes}</th>
+        <td class="c-rdv">${rdvCell(r)}</td>
+        <td class="c-tide"><span class="tide-pill ${r.kind}">${KINDS[r.kind]}</span> ${r.time}</td>
+        <td class="c-height">${r.height_m != null ? `${fmtHeight(r.height_m)} m` : "–"}</td>
+        <td class="c-coef"><span class="coef ${coefClass(r.coefficient)}">${fmtCoef(r.coefficient)}</span></td>
+        <td class="c-win" data-label="Fenêtre">${span(r.window.start, r.window.end)}</td>
+        <td class="c-sun" data-label="Soleil">${span(sun.sunrise, sun.sunset)}<small>naut. ${span(sun.nautical_dawn, sun.nautical_dusk)}</small></td>
+        <td class="c-pick">${pickCell(picked, r.unavailable)}</td>
+      </tr>`;
+  }).join("");
 }
 
 // Horaires réglés par la structure sans api-maree.fr et / ou sans correction : on le rappelle
@@ -320,32 +244,29 @@ function renderRows() {
   if (!lastData || !tableEl) return;
   const legend = resultsEl.querySelector(".legend-vacances");
   if (legend) legend.textContent = academyText(lastData.school_holidays);
-  const f = readFilters();
+  const f = Recherche.read();
   const active = Object.values(f).some(v => v !== "");
   const all = lastData.results;
   resultsEl.closest(".results").classList.toggle("show-rdv", hasRdv(lastData));
   if (hasRdv(lastData)) tableEl.querySelector(".rdv-abbr").title = rdvTitle(lastData.rdv_offset_minutes);
   const shown = active ? applyFilters(all, f) : all;
   lastShown = shown;
-  exportBtn.hidden = false;
+  exportBtn.hidden = filterBtn.hidden = foundEl.hidden = false;
   exportBtn.disabled = !shown.length;
   renderBulkButton();
 
-  tableEl.tHead.querySelector(".reset-filters").disabled = !active;
   const nPicked = Session.user?.can.view_selections ? all.filter(isPicked).length : 0;
-  statusEl.textContent = (active
-    ? `${shown.length} créneau(x) sur ${all.length} pour ${lastData.port} avec les filtres.`
-    : `${all.length} créneau(x) pour ${lastData.port}.`)
+  foundEl.textContent = shown.length > 1 ? `${shown.length} étales trouvées` : shown.length ? "1 étale trouvée" : "Aucune étale";
+  statusEl.textContent = (active ? `${lastData.port}, sur ${all.length} sans les filtres.` : `${lastData.port}.`)
     + (nPicked ? ` ${Session.user.structure.name} en a choisi ${nPicked}.` : "")
     + tideSourcesNote(lastData)
     + schoolHolidaysWarning(lastData);
 
   tableEl.tBodies[0].innerHTML = shown.length
     ? buildRows(shown)
-    : `<tr><td colspan="9" class="empty">Aucun créneau ne correspond aux filtres. Élargis-les ou efface-les.</td></tr>`;
+    : `<tr><td colspan="8" class="empty">Aucun créneau ne correspond aux filtres. Élargis-les ou efface-les.</td></tr>`;
 }
 
-// Le tableau est construit une seule fois : les filtres restent en place d'une recherche à l'autre
 function ensureTable() {
   if (tableEl) return;
   resultsEl.innerHTML = `
@@ -353,30 +274,19 @@ function ensureTable() {
       <table class="windows">${TABLE_HEAD}<tbody></tbody></table>
     </div>${LEGEND}`;
   tableEl = resultsEl.querySelector("table.windows");
-  const thead = tableEl.tHead;
-  setFilterInputs(pendingFilters);
-  thead.addEventListener("input", renderRows);
   tableEl.tBodies[0].addEventListener("change", onPickChange);
   tableEl.tBodies[0].addEventListener("click", onUnpickClick);
-  thead.querySelector(".reset-filters").addEventListener("click", () => {
-    for (const el of thead.querySelectorAll("[data-f]")) el.value = "";
-    renderRows();
-  });
 }
 
-function setFilterInputs(filters) {
-  if (!tableEl) return;
-  for (const el of tableEl.tHead.querySelectorAll("[data-f]")) {
-    el.value = filters[el.dataset.f] ?? "";
-  }
-}
+Recherche.onFilter(renderRows);
 
 function renderResults(data) {
   lastData = data;
   bulkStatus.innerHTML = "";   // le dernier choix groupé concernait la recherche précédente
   if (data.results.length === 0) {
     lastShown = [];
-    exportBtn.hidden = true;
+    exportBtn.hidden = filterBtn.hidden = foundEl.hidden = filtersEl.hidden = true;
+    filterBtn.setAttribute("aria-expanded", "false");
     renderBulkButton();
     resultsEl.hidden = true;
     statusEl.textContent = "Aucun créneau ne correspond à ces critères sur la période choisie.";
@@ -415,6 +325,9 @@ async function search() {
   }
   try {
     renderResults(await res.json());
+    if (lastData.results.length) {
+      Recherche.fold(lastData.port, `${Recherche.period(startInput.value, endInput.value)}, coef ${maxCoefInput.value} max`);
+    } else Recherche.open();
   } catch (e) {
     statusEl.textContent = `Erreur d'affichage : ${e.message}`;
     console.error(e);
@@ -683,7 +596,7 @@ async function onUnpickClick(e) {
   renderRows();
 }
 
-// ---- Préférences utilisateur (formulaire + filtres de colonnes) ----
+// ---- Préférences utilisateur (formulaire et filtres) ----
 
 const prefsBar = document.getElementById("prefs-bar");
 const prefsSaveBtn = document.getElementById("prefs-save");
@@ -697,13 +610,6 @@ function daysBetween(a, b) {
   return Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000);
 }
 
-function currentFilters() {
-  if (!tableEl) return { ...pendingFilters };
-  const f = {};
-  for (const el of tableEl.tHead.querySelectorAll("[data-f]")) f[el.dataset.f] = el.value;
-  return f;
-}
-
 function collectPrefs() {
   const span = daysBetween(startInput.value, endInput.value);
   return {
@@ -715,7 +621,7 @@ function collectPrefs() {
       margin_minutes: Number(marginInput.value),
       daylight: daylightSelect.value,
     },
-    filters: currentFilters(),
+    filters: Recherche.read(),
   };
 }
 
@@ -738,8 +644,7 @@ function applyPrefs(prefs) {
     marginInput.value = f.margin_minutes;
     marginVal.textContent = marginInput.value;
   }
-  pendingFilters = { ...(prefs.filters || {}) };
-  setFilterInputs(pendingFilters);
+  Recherche.write(prefs.filters || {});
   if (tableEl) renderRows();
 }
 
