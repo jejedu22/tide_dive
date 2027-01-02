@@ -78,12 +78,13 @@ async function load() {
   $("guest-list").innerHTML = slots.map(slotHtml).join("");
   $("guest-empty").hidden = slots.length > 0;
   $("guest-view").hidden = false;
+  choose(Number(new URLSearchParams(location.search).get("creneau")));     // lien d'une plongée de la page vitrine
 }
 
-$("guest-list").addEventListener("click", e => {
-  const btn = e.target.closest("[data-slot]");
-  if (!btn) return;
-  chosen = slots.find(s => s.id === Number(btn.dataset.slot));
+function choose(id) {
+  const slot = slots.find(s => s.id === id);
+  if (!slot) return;
+  chosen = slot;
   $("guest-chosen").innerHTML = `Plongée du <strong>${esc(day(chosen.date))}</strong>, rendez-vous ${esc(chosen.rdv.time)}, ${esc(chosen.port)}.`
     + (chosen.full ? " Elle est complète : vous serez en file d'attente et prévenu(e) si une place se libère." : "");
   $("guest-view").hidden = true;
@@ -91,6 +92,11 @@ $("guest-list").addEventListener("click", e => {
   form.hidden = false;
   $("guest-done").hidden = true;
   form.first_name.focus();
+}
+
+$("guest-list").addEventListener("click", e => {
+  const btn = e.target.closest("[data-slot]");
+  if (btn) choose(Number(btn.dataset.slot));
 });
 
 $("guest-back").addEventListener("click", () => {

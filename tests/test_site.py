@@ -130,5 +130,10 @@ def test_prochaines_plongees_et_lien_d_inscription(club, new_client, client):
     _save(alice, _site(alice)["draft"])
     alice.post("/api/site/publish")
     page = client.get("/club/club-alpha").text
-    assert "Épave du Pélican" in page and "RDV 09:30" in page and "6 place(s)" in page
+    assert "Épave du Pélican" in page and "RDV 09:30" in page and "6 places" in page
     assert "sortie.html#" in page and "inscrire à une plongée" in page
+    # un bouton par plongée, qui ouvre son formulaire ; seulement si le club accepte les personnes extérieures
+    sid = alice.get("/api/selections").json()[0]["id"]
+    assert f"/sortie.html?creneau={sid}#" in page and "Demander une place" in page
+    alice.delete(f"/api/admin/structures/{club['sid']}/guest-link")
+    assert "sortie.html" not in client.get("/club/club-alpha").text

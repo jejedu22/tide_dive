@@ -712,7 +712,7 @@ input[type="color"] {
 
 /* 9 colonnes avec « Choix » : un peu plus large, et le tableau défile dans
    son cadre au lieu d'élargir la page (min-width: 0 sur l'élément de grille) */
-main:not(.admin-main), footer { max-width: 1100px; }
+main:not(.admin-main), body > footer { max-width: var(--page, 1100px); }
 .results, .results > * { min-width: 0; }
 .picks-bar .check { padding-bottom: 0; }
 
@@ -889,7 +889,6 @@ main:not(.admin-main), footer { max-width: 1100px; }
 .err-list { margin: 0.25rem 0 0; font-size: 0.82rem; color: var(--coral); }
 
 /* Page « choisir un mot de passe » */
-main.narrow-main { max-width: 32rem; }
 .reset-panel h2 { margin-bottom: 0.5rem; }
 .reset-panel .hint { font-size: 0.88rem; margin-bottom: 1rem; }
 .reset-form label:not(.check) {
@@ -1322,7 +1321,6 @@ main.nl-main { max-width: 1200px; }
 .nl-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .nl-filters select, .nl-filters input { font: inherit; padding: 0.4rem 0.55rem; border: 1px solid var(--line-strong); border-radius: 8px; }
 
-main.unsub-main { max-width: 40rem; }
 
 @media (max-width: 900px) {
   .nl-edit { grid-template-columns: 1fr; }
@@ -1405,7 +1403,6 @@ main.unsub-main { max-width: 40rem; }
 .kind.water { width: auto; padding: 0.05rem 0.35rem; background: #e3f1fb; color: var(--brand); white-space: nowrap; }
 
 /* --- Pages d'aide -------------------------------------------------------- */
-main.help-main { max-width: 52rem; }
 .help-nav { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
 .help-nav a {
   padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
@@ -2420,3 +2417,91 @@ table.windows { width: 100%; border-collapse: collapse; font-size: 0.95rem; font
 .users-list td.actions { vertical-align: middle; }
 @media (min-width: 701px) { .users-list td.actions { display: table-cell; text-align: right; } }
 :root[data-theme="dark"] .tag-admin { color: #073b4c; }
+
+/* ==== Pages publiques et aide ====
+   Visiteur : barre aux couleurs du club ou de Calendive, puis le titre de la page, aligné sur le contenu (--page). */
+body:has(> main:is(.request-main, .unsub-main)) { --page: 44rem; }
+body:has(> main:is(.narrow-main, .offline-main)) { --page: 36rem; }
+body:has(> main.legal-main) { --page: 52rem; }
+body:has(> main.help-main), body:has(> main.api-main) { --page: 72rem; }
+:root:not(.with-nav) body > header {
+  flex-wrap: wrap; padding: 0 1.5rem; gap: 0 1rem; color: var(--text);
+  background: linear-gradient(var(--brand), var(--brand)) top / 100% 4.25rem no-repeat;
+}
+:root:not(.with-nav) body > header .brand { display: contents; }
+:root:not(.with-nav) body > header :is(.logo, .account) { min-height: 4.25rem; }
+:root:not(.with-nav) body > header .wordmark { display: inline; }
+:root:not(.with-nav) body > header .account { align-items: center; margin-left: auto; color: #fff; }
+:root:not(.with-nav) body > header .brand-text {
+  order: 3; flex: 0 0 100%; min-width: 0; border: 0; padding: 1.75rem max(0px, calc((100% + 3rem - var(--page, 1100px)) / 2)) 0;
+}
+:root:not(.with-nav) body > header h1 { font-size: clamp(1.45rem, 4vw, 1.9rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: var(--blue-deep); white-space: normal; }
+:root:not(.with-nav) body > header .subtitle { display: block; opacity: 1; font-size: 0.97rem; color: var(--muted); }
+:root:not(.with-nav) body > header .subtitle a { color: inherit; }
+@media (max-width: 700px) {
+  :root:not(.with-nav) body > header { padding: 0 1rem; }
+  :root:not(.with-nav) body > header .brand-text { padding: 1.1rem 0 0; }
+}
+@media (max-width: 420px) { :root:not(.with-nav) body > header:has(.account-link) .wordmark { display: none; } }
+@media (min-width: 1001px) { .with-nav body > header { max-width: var(--page, 1100px); } }
+
+/* Formulaires publics (demande de structure, adhésion, sortie) */
+.request-main p { font-size: 0.95rem; line-height: 1.55; }
+.request-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem 1rem; }
+.request-form .span-all { grid-column: 1 / -1; }
+.request-form input:not([type="checkbox"]), .request-form textarea { width: 100%; min-width: 0; min-height: 2.9rem; padding: 0.55rem 0.7rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--input-bg); color: var(--text); font: inherit; }
+.request-form textarea { min-height: 8rem; resize: vertical; }
+.request-form .check { align-items: flex-start; padding-bottom: 0; }
+.request-form .check input { margin-top: 0.2rem; }
+.request-form .optional { font-weight: 400; color: var(--muted); }
+.request-form .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }   /* champ piège pour les robots */
+.request-done { border-left: 4px solid var(--teal); padding-left: 1rem; }
+.join-card { display: flex; gap: 1rem; align-items: center; }
+.join-card img { width: 72px; height: 72px; object-fit: contain; border-radius: 12px; background: #fff; }
+@media (max-width: 560px) { .request-form { grid-template-columns: minmax(0, 1fr); } .request-form input, .request-form textarea { font-size: 16px; } }
+
+/* Aide : guides à gauche, texte posé sur la page */
+.help-main h2 { font-family: "Sora", -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.02em; }
+.help-main > * { min-width: 0; }
+.help-nav { margin: 0; }
+.help-nav a { min-height: 2.6rem; display: flex; align-items: center; border: 0; border-radius: 10px; }
+.help-nav a:hover { background: var(--panel); }
+.help-nav a[aria-current="page"] { background: var(--brand); color: #fff; }
+.help-nav a.is-mine:not([aria-current]) { box-shadow: none; }
+.help-nav a.is-mine::after { content: ""; flex: none; width: 0.5rem; height: 0.5rem; margin-left: 0.5rem; border-radius: 50%; background: var(--teal); }
+.help-intro { margin: 0; max-width: 46rem; }
+.help-cards { margin: 0; }
+.help-card.panel { margin: 0; }
+.help-article { max-width: 46rem; }
+.help-article > section.panel { margin: 0; padding: 1.8rem 0 0.6rem; border-radius: 0; background: none; scroll-margin-top: 1rem; }
+.help-article > section.panel + section.panel { margin-top: 1.2rem; border-top: 1px solid var(--line); }
+.help-article h2 { font-size: 1.4rem; }
+.help-article h3 { font-size: 1.05rem; }
+.help-article p, .help-article li { font-size: 1rem; line-height: 1.6; }
+.help-toc h2 { font-size: 1rem; }
+.help-toc li { padding: 0.15rem 0; }
+@media (min-width: 1101px) {
+  .help-main { grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2.5rem; align-content: start; }
+  .help-main > * { grid-column: 2; }
+  .help-main > .help-nav { grid-column: 1; grid-row: 1 / span 9; align-self: start; flex-direction: column; flex-wrap: nowrap; position: sticky; top: 1rem; }
+}
+@media (max-width: 1100px) {
+  .help-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .help-nav a { flex: none; background: var(--panel); }
+}
+.legal-main .panel { padding: 1.5rem; }
+main:is(.legal-main, .request-main) > .panel + .panel { margin-top: 0; }
+.help-card p { color: var(--text); }
+.help-main .users :is(th, td) { white-space: normal; }
+@media (max-width: 600px) { main:is(.help-main, .legal-main) { padding: 1rem; } }
+:root:not(.with-nav) body.map-body > header { padding-bottom: 0.9rem; }
+body.map-body { --page: 200rem; }
+
+/* Éditeur de la page vitrine */
+#editor:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+#editor > .panel { margin: 0; }
+#editor .hint { margin-bottom: 0.9rem; line-height: 1.5; }
+.vb-main input:not([type=checkbox]):not([type=file]), .vb-main textarea, .vb-main select { min-height: 2.6rem; border-radius: 10px; font: inherit; font-weight: 400; }
+.vb-block { overflow: hidden; border-radius: 14px; }
+.vb-block-head { background: var(--surface); border-radius: 0; }
+.vb-block-body { border-top: 1px solid var(--line); }

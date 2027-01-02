@@ -24,7 +24,7 @@ const TYPES = {
   video: { label: "Vidéo YouTube", make: () => ({ type: "video", title: "Le club en vidéo", video: "", caption: "" }) },
   stats: { label: "Chiffres clés", make: () => ({ type: "stats", title: "", items: [{ value: "40 ans", label: "d'existence" }, { value: "120", label: "adhérents" }, { value: "25", label: "sites de plongée" }] }) },
 };
-const STYLES = { card: "Carte blanche", plain: "Sans fond", tinted: "Teinté", primary: "Couleur du club" };
+const STYLES = { card: "Blanc", tinted: "Teinté", primary: "Couleur du club" };
 const POSITIONS = { right: "À droite du texte", left: "À gauche du texte", top: "Au-dessus du texte", background: "En fond (texte par-dessus)" };
 
 function flash(html) { $("flash").innerHTML = html; }
@@ -310,7 +310,7 @@ const youtubeId = v => (/^[A-Za-z0-9_-]{11}$/.test(v || "") ? v : (v || "").matc
 
 function commonFields(b, i) {
   return `<div class="vb-common">${field("Libellé dans le menu", textInput(`${i}.menu`, b.menu, 30), "Facultatif : le bloc apparaît alors dans le menu en haut de la page.")}
-    ${b.type === "hero" ? "" : field("Fond", select(`${i}.style`, b.style || "card", STYLES))}</div>`;
+    ${b.type === "hero" ? "" : field("Fond", select(`${i}.style`, STYLES[b.style] ? b.style : "card", STYLES))}</div>`;
 }
 
 // ---- Enregistrer, aperçu, publier ----
