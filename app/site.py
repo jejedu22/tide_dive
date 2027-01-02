@@ -578,21 +578,26 @@ def _dives(st: sqlite3.Row, block: dict, base: str) -> str:
             break
     if not rows:
         return '<p class="v-muted">Pas de plongée programmée pour le moment : revenez bientôt !</p>'
+    guest_page = f"{base}/sortie.html" if block["guest_link"] and st["guest_token"] else None
     items = []
     for s in rows:
         places = ""
         if s["max_registrations"] is not None:
             left = s["max_registrations"] - s["confirmed_count"]
             places = f'<span class="v-places{" v-full" if left <= 0 else ""}">' + (
-                f"{left} place(s)" if left > 0 else "Complet") + "</span>"
+                f"{left} place{'s' if left > 1 else ''}" if left > 0 else "Complet") + "</span>"
+        ask = ""
+        if guest_page and s["can_register"]:       # ouvre le formulaire de cette plongée (sortie.js)
+            ask = (f'<a class="v-button v-button-line v-ask" href="{_e(guest_page)}?creneau={s["id"]}#{_e(st["guest_token"])}">'
+                   f'{"File d&#39;attente" if s["full"] else "Demander une place"}</a>')
         detail = " · ".join(x for x in (_e(s["type"]["label"]), _e(s["note"]), _e(s["port"]),
                                         _e(s["site"]["name"]) if s["site"] else "") if x)
         items.append(f'<li><span class="v-date">{_e(_fr(s["date"]))}</span> <span class="v-time">RDV {_e(s["rdv"]["time"])}</span>'
-                     f'<span class="v-detail">{detail}</span>{places}</li>')
+                     f'<span class="v-detail">{detail}</span>{places}{ask}</li>')
     link = ""
-    if block["guest_link"] and st["guest_token"]:
+    if guest_page:
         label = block.get("button_label") or "S'inscrire à une plongée"
-        link = f'<p><a class="v-button" href="{_e(base)}/sortie.html#{_e(st["guest_token"])}">{_e(label)}</a></p>'
+        link = f'<p><a class="v-button" href="{_e(guest_page)}#{_e(st["guest_token"])}">{_e(label)}</a></p>'
     return f'<ul class="v-dives">{"".join(items)}</ul>{link}'
 
 
@@ -629,6 +634,16 @@ def _img(key: str, alt: str = "", cls: str = "") -> str:
     return f'<img{f" class={cls}" if cls else ""} src="/api/sites/images/{_e(key)}" alt="{_e(alt)}" loading="lazy">'
 
 
+# Bandeau d'accueil sans photo : mer aux couleurs du club (--v-sea-*, vitrine-public.css), bateau sur grand écran
+SEA = ('''<svg class="v-sea" viewBox="0 0 1280 460" preserveAspectRatio="none" aria-hidden="true">
+<path class="v-sea-1" d="M0 250C160 205 330 250 480 240S760 150 900 190s250-10 380 10v260H0z"/>
+<path class="v-sea-2" d="M0 330c170-30 330 15 520 0s320-15 470-5 190-5 290-15v150H0z"/>
+<path class="v-sea-3" d="M0 400c190-25 360 10 560 3s330-20 480-10 160 5 240-3v70H0z"/></svg>'''
+       '''<svg class="v-boat" viewBox="0 0 180 290" aria-hidden="true"><circle cx="110" cy="58" r="58" fill="#ffd166"/>
+<path d="M66 160h4v60h-4z" fill="#fff"/><path d="M70 160h44v28H70z" fill="#e3202b"/><path d="M70 160h10l34 21v7h-9L70 167z" fill="#fff"/>
+<path d="M50 212h62l20 36H50z" fill="#dce7ec"/><path d="M0 246h180l-26 38H26z" fill="#fff"/></svg>''')
+
+
 def _block_html(st: sqlite3.Row, b: dict, base: str, info: dict, anchor: str | None = None) -> str:
     """Section d'un bloc, avec son ancre (menu, boutons) et son fond."""
     inner = _block_inner(st, b, base, info)
@@ -645,7 +660,7 @@ def _block_inner(st: sqlite3.Row, b: dict, base: str, info: dict) -> str:
     if kind == "hero":
         bg = f' style="background-image:url(\'/api/sites/images/{_e(b["image"])}\')"' if b.get("image") else ""
         button = _buttons(b.get("buttons"), info)
-        return (f'<section class="v-hero{" v-hero-image" if b.get("image") else ""}"{bg}><div class="v-hero-inner">'
+        return (f'<section class="v-hero{" v-hero-image" if b.get("image") else ""}"{bg}>{"" if b.get("image") else SEA}<div class="v-hero-inner">'
                 f'<h1>{_e(b["title"])}</h1>{f"<p class=v-subtitle>{_e(b.get("subtitle"))}</p>" if b.get("subtitle") else ""}'
                 f'{button}</div></section>')
     if kind == "text":
@@ -667,7 +682,7 @@ def _block_inner(st: sqlite3.Row, b: dict, base: str, info: dict) -> str:
         if not info["join_url"]:
             return ""
         text = f'<p>{_e(b.get("text"))}</p>' if b.get("text") else ""
-        return (f'<section class="v-section v-join">{title or "<h2>Nous rejoindre</h2>"}{text}'
+        return (f'<section class="v-section v-join"><div>{title or "<h2>Nous rejoindre</h2>"}{text}</div>'
                 f'<p><a class="v-button" href="{_e(info["join_url"])}">{_e(b.get("button_label") or "Demander à rejoindre le club")}</a></p></section>')
     if kind == "contact":
         lines = []
@@ -737,7 +752,8 @@ def _block_inner(st: sqlite3.Row, b: dict, base: str, info: dict) -> str:
 
 
 def render(st: sqlite3.Row, data: dict, base: str, *, preview: bool = False) -> str:
-    colors = theme.theme_out(st["theme_primary"], st["theme_accent"]) or {
+    own = theme.theme_out(st["theme_primary"], st["theme_accent"])
+    colors = own or {
         "primary": theme.DEFAULT_PRIMARY, "accent": theme.DEFAULT_ACCENT}
     info = {
         "join_url": f"{base}/rejoindre.html#{st['join_token']}" if st["join_token"] else None,
@@ -755,7 +771,7 @@ def render(st: sqlite3.Row, data: dict, base: str, *, preview: bool = False) -> 
                    and (b["type"] != "join" or info["join_url"]))
     nav = (f'<nav class="v-nav" aria-label="Menu">{menu}</nav>'
            f'<details class="v-burger"><summary aria-label="Menu">☰ Menu</summary><nav aria-label="Menu">{menu}'
-           f'<a href="{_e(base)}/">Espace membres</a></nav></details>') if menu else ""
+           f'<a href="{_e(base)}/">Espace membre</a></nav></details>') if menu else ""
     banner = ('<p class="v-preview">Aperçu du brouillon : cette version n\'est pas encore publiée.</p>' if preview else "")
     return f'''<!DOCTYPE html>
 <html lang="fr">
@@ -774,13 +790,13 @@ def render(st: sqlite3.Row, data: dict, base: str, *, preview: bool = False) -> 
 <link rel="icon" href="{_e(logo) if logo else '/favicon.svg'}">
 <style>:root{{--v-primary:{_e(colors["primary"])};--v-accent:{_e(colors["accent"])}}}</style>
 </head>
-<body id="top">
+<body id="top"{"" if own else ' class="v-default"'}>
 {banner}
 <header class="v-header{' v-has-menu' if menu else ''}">
   <a class="v-brand" href="#top">{f'<img class="v-logo" src="{_e(logo)}" alt="Logo de {_e(st["name"])}">' if logo else ''}
   <span class="v-name">{_e(st["name"])}</span></a>
   {nav}
-  <a class="v-login" href="{_e(base)}/">Espace membres</a>
+  <a class="v-login" href="{_e(base)}/">Espace membre</a>
 </header>
 <main>
 {body}

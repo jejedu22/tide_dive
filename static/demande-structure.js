@@ -33,3 +33,6 @@ form.addEventListener("submit", async e => {
     btn.disabled = false;
   }
 });
+
+Session.mountAccount(document.getElementById("account"));
+Session.init();

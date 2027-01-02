@@ -1,6 +1,7 @@
 """Noms de domaine des pages vitrines : déclaration, vérification DNS (simulée), fournisseur HTTP de Traefik
 protégé par jeton, requêtes arrivant sur le domaine d'une structure."""
 
+import re
 import pytest
 
 from app import mailer, site_domains
@@ -107,6 +108,8 @@ def test_requetes_sur_le_domaine_de_la_structure(club, new_client, client):
     assert "Content-Security-Policy" in page.headers                      # en-têtes de sécurité appliqués
     assert client.get("/vitrine-public.css", headers=host).status_code == 200
     assert client.get("/vitrine-public.js", headers=host).status_code == 200
+    for font in re.findall(r'url\("(/fonts/[^"]+)"\)', client.get("/vitrine-public.css", headers=host).text):
+        assert client.get(font, headers=host, follow_redirects=False).status_code == 200, font
     assert client.get(f"/api/sites/images/{key}", headers=host).status_code == 200
     # le reste part vers Calendive (connexion, inscriptions…)
     r = client.get("/admin.html?x=1", headers=host, follow_redirects=False)
