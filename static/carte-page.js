@@ -117,8 +117,7 @@ async function loadClarity() {
   section.hidden = false;
 }
 
-Session.mountAccount(document.getElementById("account"),
-  [Session.LINKS.search, Session.LINKS.heights, Session.LINKS.picks, Session.LINKS.newsletters, Session.LINKS.site, Session.LINKS.admin, Session.LINKS.divers, Session.LINKS.help]);
+Session.mountAccount(document.getElementById("account"));
 // la session d'abord : les sites dépendent de la structure du compte (connexion ou changement de structure :
 // la page se recharge)
 Session.init().then(() => {

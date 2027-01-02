@@ -15,6 +15,7 @@ const PRECACHE = [
   OFFLINE, "style.css", "session.js", "aide.js",
   "logo.svg", "logo-sombre.svg", "favicon.svg", "favicon-32.png", "icon-192.png",
   "fonts/sora-latin-600.woff2", "fonts/sora-latin-700.woff2",
+  "fonts/inter-latin-var.woff2",
 ];
 
 self.addEventListener("install", event => {

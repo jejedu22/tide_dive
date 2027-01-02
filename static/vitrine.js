@@ -496,6 +496,6 @@ async function onSessionChange(user) {
   if (!site.saved) status("Première version proposée : complétez-la, puis enregistrez.");
 }
 
-Session.mountAccount($("account"), [Session.LINKS.search, Session.LINKS.picks, Session.LINKS.newsletters, Session.LINKS.admin, Session.LINKS.help]);
+Session.mountAccount($("account"));
 Session.onChange(onSessionChange);
 Session.init();

@@ -2,6 +2,7 @@
 et e-mail aux administrateurs de structure."""
 
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -109,8 +110,10 @@ def test_bandeaux_d_annonce(setup, new_client, client):
     root.post("/api/admin/announcements", json={
         "message": "Club B seulement", "starts_at": "2020-01-01T00:00:00Z", "ends_at": "2099-01-01T00:00:00Z",
         "structure_ids": [setup["b"]]})
+    # terminée hier : plus affichée, mais encore listée (supprimée un an après sa fin)
+    ended = datetime.now(timezone.utc) - timedelta(days=1)
     root.post("/api/admin/announcements", json={
-        "message": "Passé", "starts_at": "2026-01-01T00:00:00Z", "ends_at": "2026-01-02T00:00:00Z"})
+        "message": "Passé", "starts_at": (ended - timedelta(days=1)).isoformat(), "ends_at": ended.isoformat()})
     assert [a["message"] for a in client.get("/api/announcements").json()] == ["Maintenance samedi 8 h"]
     assert [a["message"] for a in _client(new_client, "vic").get("/api/announcements").json()] == ["Maintenance samedi 8 h"]
     assert {a["message"] for a in _client(new_client, "eve").get("/api/announcements").json()} == \
