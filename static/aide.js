@@ -42,7 +42,6 @@ if (installBtn) {
   });
 }
 
-Session.mountAccount(document.getElementById("account"),
-  [Session.LINKS.search, Session.LINKS.heights, Session.LINKS.picks, Session.LINKS.newsletters, Session.LINKS.site, Session.LINKS.admin]);
+Session.mountAccount(document.getElementById("account"));
 Session.onChange(markMine);
 Session.init();

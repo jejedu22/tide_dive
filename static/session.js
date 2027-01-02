@@ -53,6 +53,17 @@ function rememberColors(colors) {
 }
 try { applyColors(JSON.parse(localStorage.getItem("structure-colors") || "null")); } catch { /* rien */ }
 
+// Menu des membres connectés (sur le côté, ou en bas sur téléphone) : sa place est réservée dès le chargement si
+// l'appareil était connecté à la page précédente, pour que la page ne se décale pas à l'arrivée du compte.
+const NAV_HINT = "member-nav";
+function reserveNav(on) {
+  document.documentElement.classList.toggle("with-nav", on);
+  try { if (on) localStorage.setItem(NAV_HINT, "1"); else localStorage.removeItem(NAV_HINT); } catch { /* sans stockage */ }
+}
+const navExpected = (() => { try { return localStorage.getItem(NAV_HINT) === "1"; } catch { return false; } })()
+  && !!document.getElementById("account");
+if (navExpected) reserveNav(true);
+
 const Session = (() => {
   let user = null;
   let colorsFromPage = false;   // page publique d'une structure : ses couleurs, même sans compte
@@ -1244,7 +1255,7 @@ const Session = (() => {
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
     logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
     invite: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
-    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    people: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M18 15c3 1 4 3 4 6"/>',
     map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
     lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
@@ -1529,50 +1540,62 @@ const Session = (() => {
     return ((words[0]?.[0] || "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase() || "?";
   }
 
-  // En-tête : liens des pages (ordinateur) et menu du compte. Sur téléphone, tout passe dans le menu (bouton ☰) :
-  // compte et rôle, structure, pages, puis Voir comme / Mon compte / Se déconnecter.
-  // links = [{ href, label, icon, show(user) }]
-  function mountAccount(el, links = []) {
+  // Page ouverte : adresse du lien de menu correspondant (sans dossier ni ancre)
+  const currentPage = () => location.pathname.split("/").pop();
+  const pageLink = (l, cls, label = l.label) => `<a class="${cls}" href="${l.href}"${
+    l.href === currentPage() ? ` aria-current="page"` : ""}>${icon(l.icon, 20)}<span>${esc(label)}</span></a>`;
+  const MAX_TABS = 5;
+
+  // Navigation. Membre connecté : les pages auxquelles il a droit, les mêmes partout et dans le même ordre, sur le
+  // côté (ordinateur) ou en bas de l'écran (téléphone : MAX_TABS pages, les autres dans le menu du compte).
+  // Visiteur : en-tête avec les pages publiques (sauf celle qui est ouverte) et la connexion.
+  function mountAccount(el) {
     const menuId = `account-menu-${Math.random().toString(36).slice(2, 8)}`;
     const closeMenu = () => {
       el.querySelector(".account-menu")?.setAttribute("hidden", "");
       el.querySelector("[data-act=menu]")?.setAttribute("aria-expanded", "false");
     };
     const render = u => {
+      reserveNav(!!u);
       if (!u) {
         // visiteur : les pages publiques (icônes seules sur téléphone), puis la connexion
-        const pub = links.filter(l => l.public).map(l => `<a class="account-link" href="${l.href}" title="${esc(l.label)}">
+        const pub = Object.values(LINKS).filter(l => l.public && l.href !== currentPage()).map(l => `<a class="account-link" href="${l.href}" title="${esc(l.label)}">
           ${l.icon ? icon(l.icon) : ""}<span>${esc(l.label)}</span></a>`).join("");
         el.innerHTML = `${pub ? `<span class="account-links visitor-links">${pub}</span>` : ""}
           <button type="button" class="account-btn" data-act="login">Se connecter</button>`;
         return;
       }
-      const shown = links.filter(l => !l.show || l.show(u));
-      const pageLinks = cls => shown.map(l =>
-        `<a class="${cls}" href="${l.href}">${l.icon ? icon(l.icon) : ""}<span>${esc(l.label)}</span></a>`).join("");
+      const allowed = list => list.map(k => LINKS[k]).filter(l => !l.show || l.show(u));
+      const pages = allowed(NAV_ORDER);
+      const tabs = allowed(TAB_PRIORITY).slice(0, MAX_TABS);
+      const inMenu = [...pages, LINKS.help].filter(l => !tabs.includes(l));
       if (u.is_admin && structures === null) loadStructures().then(() => { if (user === u) render(u); });
       const several = hasSeveralStructures(u);
-      const where = several
-        ? structureSelect(u)
-        : u.structure ? `<span class="account-structure" title="${esc(roleLabel(u))}">${esc(u.structure.name)}</span>` : "";
       const attention = u.invitations || !u.profile_complete;
       el.innerHTML = `
-        <span class="account-links">${pageLinks("account-link")}</span>
+        <div class="side">
+          <a class="side-logo" href="./" title="Calendive — accueil"><img src="logo-sombre.svg" width="36" height="36" alt="">
+            <span class="wordmark">calen<span>dive</span></span></a>
+          <nav class="side-pages" aria-label="Pages">${pages.map(l => pageLink(l, "side-link")).join("")}</nav>
+          <div class="side-foot">${pageLink(LINKS.help, "side-link")}
         ${u.super_account ? `<button type="button" class="super-toggle${u.is_admin ? " on" : ""}" data-act="super-mode"
           aria-pressed="${u.is_admin}" title="${u.is_admin ? "Quitter le mode super administrateur"
           : "Activer les droits de super administrateur (structures, ports, comptes…) ; sinon vous agissez comme un membre de votre structure"}">
           ${icon("lock", 16)}<span>${u.is_admin ? "Super admin activé" : "Mode super admin"}</span></button>` : ""}
-        <span class="account-where">${where}</span>
+        ${several ? `<span class="account-where">${structureSelect(u)}</span>` : ""}
+          </div>
+        </div>
         <button type="button" class="account-menu-btn" data-act="menu" aria-expanded="false" aria-controls="${menuId}"
-                aria-label="Menu du compte" title="${esc(u.display_name)}">
-          <span class="account-avatar">${esc(initials(u))}</span>${icon("menu", 24)}
+                aria-label="Menu du compte : ${esc(u.display_name)}" title="${esc(u.display_name)}">
+          <span class="account-avatar">${esc(initials(u))}</span>
+          <span class="account-id"><strong>${esc(u.display_name)}</strong><span>${esc(u.structure?.name || roleLabel(u) || "Sans structure")}</span></span>
           ${attention ? `<span class="account-dot account-menu-dot" title="${u.invitations ? "Invitations en attente" : "Profil à compléter"}">!</span>` : ""}
         </button>
         <div class="account-menu" id="${menuId}" hidden>
           <div class="account-who">${icon("user", 26)}<div><strong>${esc(u.display_name)}</strong>
             <span>${esc(roleLabel(u) || "Sans structure")}</span></div></div>
           ${several ? `<div class="account-menu-structure">Structure ${structureSelect(u)}</div>` : ""}
-          ${shown.length ? `<nav class="account-menu-pages" aria-label="Pages">${pageLinks("account-item")}</nav><hr>` : ""}
+          ${inMenu.length ? `<nav class="account-menu-pages" aria-label="Autres pages">${inMenu.map(l => pageLink(l, "account-item")).join("")}</nav><hr>` : ""}
           ${u.invitations ? `<button type="button" class="account-item" data-act="invitations">${icon("invite")}
             <span>Invitations <span class="account-dot">${u.invitations}</span></span></button>` : ""}
           ${u.super_account ? `<button type="button" class="account-item" data-act="super-mode"
@@ -1600,7 +1623,8 @@ const Session = (() => {
             title="Double authentification, sessions ouvertes, export de vos données">${icon("lock")}<span>Sécurité et données</span></button>
           <button type="button" class="account-item" data-act="theme" title="Clair, sombre, ou comme le système de l'appareil">${icon("eye")}<span>Thème : <span data-theme-label>${THEMES[currentTheme()]}</span></span></button>
           <button type="button" class="account-item" data-act="logout">${icon("logout")}<span>Se déconnecter</span></button>
-        </div>`;
+        </div>
+        <nav class="tabbar" aria-label="Pages principales">${tabs.map(l => pageLink(l, "tab-link", l.short || l.label)).join("")}</nav>`;
     };
     el.addEventListener("click", e => {
       const act = e.target.closest("[data-act]")?.dataset.act;
@@ -1609,6 +1633,9 @@ const Session = (() => {
         const open = menu.hasAttribute("hidden");
         if (open) {
           menu.removeAttribute("hidden");
+          // téléphone : sous l'en-tête, lui-même décalé par les bandeaux ; le menu défile plutôt que de sortir de l'écran
+          const below = getComputedStyle(menu).position === "absolute";
+          menu.style.maxHeight = below ? `${Math.max(200, innerHeight - menu.getBoundingClientRect().top - 12)}px` : "";
           e.target.closest("[data-act]").setAttribute("aria-expanded", "true");
           menu.querySelector("a, button, select")?.focus();
         } else closeMenu();
@@ -1655,7 +1682,8 @@ const Session = (() => {
     });
     listeners.push(render);
     accountRenders.push(render);
-    render(user);
+    // compte attendu (voir navExpected) : on attend sa réponse plutôt que d'afficher « Se connecter » un instant
+    if (user || !navExpected) render(user);
   }
 
   const ROLE_LABELS = { viewer: "Visualisation", manager: "Administration" };
@@ -1689,15 +1717,18 @@ const Session = (() => {
     // "./" renvoie les membres vers leurs créneaux
     // public : montré aussi aux visiteurs (pages ouvertes sans compte)
     search: { href: "index.html", label: "Recherche", icon: "search", public: true, show: u => searchModes(u) !== "heights" },
-    heights: { href: "hauteurs.html", label: "Hauteurs d'eau", icon: "wave", public: true, show: u => searchModes(u) !== "tides" },
-    picks: { href: "mes-creneaux.html", label: "Créneaux choisis", icon: "calendar", show: u => u.can.view_selections },
-    admin: { href: "admin.html", label: "Administration", icon: "gear", show: u => u.can.admin_area },
+    heights: { href: "hauteurs.html", label: "Hauteurs d'eau", short: "Hauteurs", icon: "wave", public: true, show: u => searchModes(u) !== "tides" },
+    picks: { href: "mes-creneaux.html", label: "Créneaux choisis", short: "Créneaux", icon: "calendar", show: u => u.can.view_selections },
+    admin: { href: "admin.html", label: "Administration", short: "Gérer", icon: "gear", show: u => u.can.admin_area },
     newsletters: { href: "newsletters.html", label: "Newsletters", icon: "mail", show: u => u.can.newsletters },
     site: { href: "vitrine.html", label: "Vitrine", icon: "globe", show: u => u.can.edit_site },
-    divers: { href: "plongeurs.html", label: "Plongeurs", icon: "user", show: u => u.can.view_divers },
+    divers: { href: "plongeurs.html", label: "Plongeurs", icon: "people", show: u => u.can.view_divers },
     map: { href: "carte.html", label: "Carte", icon: "map", public: true, show: u => u.structure?.features?.map !== false },
     help: { href: "aide.html", label: "Aide", icon: "help", public: true },
   };
+  // Ordre du menu de côté ; sur téléphone, pages gardées en bas de l'écran (les premières auxquelles on a droit)
+  const NAV_ORDER = ["picks", "search", "heights", "map", "divers", "newsletters", "site", "admin"];
+  const TAB_PRIORITY = ["picks", "search", "heights", "map", "admin", "divers", "newsletters", "site", "help"];
 
   // Application installable (PWA) : service worker (interface disponible hors connexion, voir sw.js) et
   // proposition d'installation du navigateur, gardée pour un bouton « Installer » (page d'aide)

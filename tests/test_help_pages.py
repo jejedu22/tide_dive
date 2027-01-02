@@ -43,4 +43,16 @@ def test_un_guide_par_profil():
 def test_lien_aide_dans_l_en_tete():
     assert 'help: { href: "aide.html", label: "Aide", icon: "help", public: true }' in (STATIC / "session.js").read_text()
     for js in ("app.js", "mes-creneaux.js", "admin.js", "newsletters.js", "hauteurs.js"):
-        assert "Session.LINKS.help" in (STATIC / js).read_text(), js
+        assert "Session.mountAccount(" in (STATIC / js).read_text(), js
+
+
+def test_menu_commun():
+    """Chaque page de LINKS (session.js) existe et figure dans le menu des membres ; une page oubliée serait inaccessible."""
+    js = (STATIC / "session.js").read_text()
+    links = dict(re.findall(r'^    (\w+): \{ href: "([\w-]+\.html)"', js, re.M))
+    assert len(links) >= 9
+    for href in links.values():
+        assert (STATIC / href).exists(), href
+    nav, tabs = (set(re.findall(r'"(\w+)"', re.search(rf"const {name} = \[(.*?)\]", js).group(1)))
+                 for name in ("NAV_ORDER", "TAB_PRIORITY"))
+    assert nav | {"help"} == set(links) == tabs

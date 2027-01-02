@@ -61,7 +61,7 @@
 
   // Connexion depuis cette page : un adhérent va directement à ses créneaux choisis (comme depuis la recherche)
   Session.redirectAfterLogin = u => (u.can.view_selections ? "mes-creneaux.html" : null);
-  Session.mountAccount($("account"), [Session.LINKS.search, Session.LINKS.heights, Session.LINKS.map, Session.LINKS.admin, Session.LINKS.help]);
+  Session.mountAccount($("account"));
   Session.onChange(onSession);
   Session.init();
   initToday();
