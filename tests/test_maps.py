@@ -32,3 +32,9 @@ def test_page_carte_et_lien_de_navigation(client):
 def test_csp_autorise_les_tuiles(client):
     csp = client.get("/carte.html").headers["content-security-policy"]
     assert "img-src 'self' data: https:" in csp       # tuiles OpenStreetMap et IGN
+
+
+def test_page_carte_contient_les_elements_du_script():
+    ids = set(re.findall(r'\$\("([\w-]+)"\)', (STATIC / "carte-page.js").read_text()))
+    html = (STATIC / "carte.html").read_text()
+    assert ids and not [i for i in ids if f'id="{i}"' not in html]

@@ -838,6 +838,7 @@ async function load() {
   statusEl.textContent = "";
   render();
   followHash();
+  followNew();
   loadWeather();
   loadClarity();
 }
@@ -1332,7 +1333,8 @@ function openDialog({ title, body, submitLabel = "Enregistrer", onSubmit }) {
   return form;
 }
 
-async function openCustomDialog(p = null) {
+// preset : { date, site } proposés par la page Carte
+async function openCustomDialog(p = null, preset = {}) {
   try {
     ports ??= await Session.api("/api/ports");
   } catch (err) {
@@ -1347,7 +1349,7 @@ async function openCustomDialog(p = null) {
   const today = todayISO();
   const elsewhere = p ? p.port_id == null : !ports.length;   // « Autre lieu » : saisie libre
   const portId = p ? p.port_id : (Session.user?.structure?.default_port_id ?? ports[0]?.id);
-  const day = p ? p.date : (dayOpen && selectedDay >= today ? selectedDay : today);
+  const day = p ? p.date : preset.date ?? (dayOpen && selectedDay >= today ? selectedDay : today);
   const portOptions = ports.map(x => `<option value="${x.id}"${!elsewhere && x.id === portId ? " selected" : ""}>${esc(x.name)}</option>`);
   if (p && p.port_id != null && !ports.some(x => x.id === p.port_id)) {
     portOptions.unshift(`<option value="${p.port_id}" selected>${esc(p.port)}</option>`);
@@ -1367,7 +1369,7 @@ async function openCustomDialog(p = null) {
         <input type="date" name="end_date" min="${addDays(day, 1)}" value="${p?.end_date || ""}"></label>
       <label>Heure de rendez-vous <input type="time" name="time" required value="${p ? p.rdv.time : ""}"></label>
       ${p ? "" : `<label>Type <select name="type_id" required>${types.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join("")}</select></label>`}
-      ${siteField(p?.site?.id)}
+      ${siteField(p?.site?.id ?? preset.site)}
       <label>Intitulé <span class="field-hint">(facultatif)</span>
         <input type="text" name="note" maxlength="80" placeholder="ex. Épave du Pélican, sortie de nuit" value="${esc(p?.note || "")}"></label>
       ${p && !p.past && p.registrations.length && Session.config.password_reset ? `
@@ -1451,6 +1453,14 @@ async function openCustomDialog(p = null) {
 }
 
 addCustomBtn.addEventListener("click", () => openCustomDialog());
+
+// Depuis la page Carte (?nouveau=AAAA-MM-JJ&site=<id>) : le formulaire s'ouvre prérempli
+function followNew() {
+  const q = new URLSearchParams(location.search), date = q.get("nouveau");
+  if (!date) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (canPick() && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= todayISO()) openCustomDialog(null, { date, site: Number(q.get("site")) || undefined });
+}
 onSlots("click", e => {
   const btn = e.target.closest("button[data-act=edit]");
   if (!btn) return;

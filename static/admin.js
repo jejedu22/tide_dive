@@ -2341,7 +2341,7 @@ function openSiteDialog(site) {
       <fieldset class="profiles-field site-exposure">
         <legend>Houle : directions qui atteignent le site</legend>
         ${SITE_SECTORS.map(([v, l]) => `<label class="check"><input type="checkbox" name="exposure" value="${v}"${!t?.exposure?.length || t.exposure.includes(v) ? " checked" : ""}> ${l}</label>`).join("")}
-        <p class="dialog-hint">Décochez les directions dont la côte ou une île abrite le site. Avec la clarté habituelle, ce réglage sert au tableau « Clarté de l'eau attendue » de la page Carte.</p>
+        <p class="dialog-hint">Décochez les directions dont la côte ou une île abrite le site. Avec la clarté habituelle, ce réglage sert au classement des sites de la page Carte.</p>
       </fieldset>
       <p class="dialog-error" role="alert"></p>
       <div class="dialog-actions">
