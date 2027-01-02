@@ -1718,7 +1718,7 @@ const Session = (() => {
     // public : montré aussi aux visiteurs (pages ouvertes sans compte)
     search: { href: "index.html", label: "Recherche", icon: "search", public: true, show: u => searchModes(u) !== "heights" },
     heights: { href: "hauteurs.html", label: "Hauteurs d'eau", short: "Hauteurs", icon: "wave", public: true, show: u => searchModes(u) !== "tides" },
-    picks: { href: "mes-creneaux.html", label: "Créneaux choisis", short: "Créneaux", icon: "calendar", show: u => u.can.view_selections },
+    picks: { href: "mes-creneaux.html", label: "Créneaux", icon: "calendar", show: u => u.can.view_selections },
     admin: { href: "admin.html", label: "Administration", short: "Gérer", icon: "gear", show: u => u.can.admin_area },
     newsletters: { href: "newsletters.html", label: "Newsletters", icon: "mail", show: u => u.can.newsletters },
     site: { href: "vitrine.html", label: "Vitrine", icon: "globe", show: u => u.can.edit_site },
