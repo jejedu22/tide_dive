@@ -21,7 +21,7 @@
         <span class="wordmark">calen<span>dive</span></span>
       </a>
       <div class="brand-text">
-        <h1>Recherche de créneaux</h1>
+        <h1>Recherche</h1>
         <p class="subtitle">Vos plongées, au rythme des marées.</p>
       </div>
     </div>
@@ -29,7 +29,9 @@
   </header>
 
   <main>
-    <section class="controls">
+    <button type="button" id="recap" class="search-recap" hidden><span><b></b><small></small></span><span class="recap-edit">Modifier</span></button>
+
+    <section class="controls" id="controls" aria-label="Réglages de la recherche">
       <div class="field">
         <label for="port">Port</label>
         <select id="port"></select>
@@ -45,34 +47,34 @@
       </div>
 
       <div class="field">
-        <label for="tide_phase">Phase de marée</label>
-        <select id="tide_phase">
-          <option value="both">Étale PM ou BM</option>
-          <option value="PM">Étale de pleine mer</option>
-          <option value="BM">Étale de basse mer</option>
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="max_coefficient">Coefficient max : <span id="coef_val">100</span></label>
-        <input type="range" id="max_coefficient" min="20" max="120" value="100">
-      </div>
-
-      <div class="field">
-        <label for="margin_minutes">Marge autour de l'étale (min) : <span id="margin_val">45</span></label>
-        <input type="range" id="margin_minutes" min="0" max="120" step="5" value="45">
-      </div>
-
-      <div class="field">
-        <label for="daylight">Lumière du jour requise</label>
+        <label for="daylight">Lumière du jour</label>
         <select id="daylight">
-          <option value="nautical">Crépuscule nautique (marge sécurité)</option>
-          <option value="civil">Lever/coucher civil (plus strict)</option>
+          <option value="nautical">Crépuscule nautique</option>
+          <option value="civil">Lever et coucher du soleil (plus strict)</option>
           <option value="none">Aucune contrainte</option>
         </select>
       </div>
 
-      <button id="search">Chercher les créneaux</button>
+      <fieldset class="field field-tide">
+        <legend>Étale</legend>
+        <div class="seg">
+          <label><input type="radio" name="tide_phase" value="both" checked><span>Les deux</span></label>
+          <label><input type="radio" name="tide_phase" value="PM"><span>Pleine mer</span></label>
+          <label><input type="radio" name="tide_phase" value="BM"><span>Basse mer</span></label>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <label for="max_coefficient">Coefficient maximum : <span id="coef_val">100</span></label>
+        <input type="range" id="max_coefficient" min="20" max="120" value="100">
+      </div>
+
+      <div class="field">
+        <label for="margin_minutes" title="De part et d'autre de l'étale">Marge : <span id="margin_val">45</span> minutes</label>
+        <input type="range" id="margin_minutes" min="0" max="120" step="5" value="45">
+      </div>
+
+      <button id="search">Chercher</button>
 
       <div class="prefs-bar" id="prefs-bar" hidden>
         <button type="button" id="prefs-save" class="btn-secondary">Enregistrer mes préférences</button>
@@ -83,11 +85,47 @@
 
     <section class="results">
       <div class="results-bar">
-        <p id="status"></p>
-        <button type="button" id="bulk-pick" class="btn-primary btn-small" hidden
-                title="Choisir d'un coup tous les créneaux affichés (filtres compris), avec le même type">Choisir les créneaux affichés…</button>
-        <button type="button" id="export-xlsx" class="btn-secondary btn-export" hidden
-                title="Télécharger les créneaux affichés (filtres compris) au format Excel">Exporter en Excel</button>
+        <h2 id="found" class="list-title" hidden></h2>
+        <div class="results-tools">
+          <button type="button" id="filter-toggle" class="btn-secondary" aria-expanded="false" aria-controls="filters" hidden>Filtrer</button>
+          <button type="button" id="export-xlsx" class="btn-secondary btn-export" hidden
+                  title="Télécharger les créneaux affichés (filtres compris) au format Excel">Exporter en Excel</button>
+          <button type="button" id="bulk-pick" class="btn-primary" hidden
+                  title="Choisir d'un coup tous les créneaux affichés (filtres compris), avec le même type">Choisir les créneaux affichés…</button>
+        </div>
+      </div>
+      <p id="status" role="status"></p>
+      <!-- filtres (côté client, sur les étales déjà chargées) ; clés data-f : voir app/auth.py -->
+      <div id="filters" class="panel search-filters" hidden>
+        <label class="field">Jour
+          <select data-f="day">
+            <option value="">Tous</option>
+            <option value="off">Week-end ou férié</option>
+            <option value="weekend">Week-end</option>
+            <option value="ferie">Férié</option>
+            <option value="vacances">Vacances</option>
+            <option value="semaine">En semaine</option>
+            <option value="deux" title="Jours où au moins deux étales restent affichées (avec les autres filtres)">Deux plongées</option>
+          </select></label>
+        <div class="field c-rdv"><span class="field-label">RDV entre</span>
+          <span class="range"><input type="time" data-f="rdvMin" aria-label="RDV à partir de"><input type="time" data-f="rdvMax" aria-label="RDV jusqu'à"></span></div>
+        <label class="field">Étale
+          <select data-f="kind">
+            <option value="">Toutes</option>
+            <option value="PM">Pleine mer</option>
+            <option value="BM">Basse mer</option>
+          </select></label>
+        <div class="field"><span class="field-label">Hauteur (m)</span>
+          <span class="range"><input type="number" data-f="hMin" step="0.1" placeholder="min" aria-label="Hauteur minimale (m)"><input type="number" data-f="hMax" step="0.1" placeholder="max" aria-label="Hauteur maximale (m)"></span></div>
+        <div class="field"><span class="field-label">Coefficient</span>
+          <span class="range"><input type="number" data-f="coefMin" min="20" max="120" step="1" placeholder="min" aria-label="Coefficient minimal"><input type="number" data-f="coefMax" min="20" max="120" step="1" placeholder="max" aria-label="Coefficient maximal"></span></div>
+        <label class="field c-pick-head">Choix
+          <select data-f="pick">
+            <option value="">Tous</option>
+            <option value="free">Non choisis</option>
+            <option value="picked">Choisis</option>
+          </select></label>
+        <button type="button" class="btn-quiet reset-filters" disabled>Effacer les filtres</button>
       </div>
       <div id="bulk-status" class="bulk-status" role="status"></div>
       <div id="results-list"></div>
@@ -101,6 +139,7 @@
 
   <script src="session.js"></script>
   <script src="xlsx-export.js"></script>
+  <script src="recherche.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

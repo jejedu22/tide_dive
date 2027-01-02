@@ -38,10 +38,11 @@
 
       <!-- data-super : réservé au super administrateur (masqué sans le mode super administrateur) ; ses menus sont
            séparés de ceux de l'administration d'une structure -->
-      <div class="tab-groups">
+      <div class="admin-body">
+      <nav class="tab-groups admin-nav" aria-label="Administration">
         <div class="tab-group tab-group-super" data-super>
-          <p class="tab-group-label">Super administration <span>toute la plateforme</span></p>
-          <div class="tabs" role="tablist" aria-label="Super administration">
+          <p class="tab-group-label">Super administration</p>
+          <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Super administration">
             <button type="button" role="tab" data-tab="dashboard" data-super aria-selected="false">Tableau de bord</button>
             <button type="button" role="tab" data-tab="structures" data-super aria-selected="false">Structures</button>
             <button type="button" role="tab" data-tab="ports" data-super aria-selected="false">Ports</button>
@@ -50,21 +51,34 @@
             <button type="button" role="tab" data-tab="exploitation" data-super aria-selected="false">Exploitation</button>
           </div>
         </div>
+        <p class="admin-scope" data-super>Ci-dessous : la structure de votre choix.</p>
         <div class="tab-group">
-          <p class="tab-group-label" data-super>Administration d'une structure <span>celle de votre choix</span></p>
-          <div class="tabs" role="tablist" aria-label="Administration de la structure">
+          <p class="tab-group-label">Suivi</p>
+          <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Suivi">
             <button type="button" role="tab" data-tab="activite" aria-selected="false">Activité</button>
-            <button type="button" role="tab" data-tab="fiche" aria-selected="false">Ma structure</button>
-            <button type="button" role="tab" data-tab="types" aria-selected="false">Créneaux</button>
-            <button type="button" role="tab" data-tab="sites" aria-selected="false">Sites de plongée</button>
-            <button type="button" role="tab" data-tab="utilisateurs" aria-selected="false">Utilisateurs</button>
-            <button type="button" role="tab" data-tab="encadrement" aria-selected="false">Pilotes et DP</button>
-            <button type="button" role="tab" data-tab="mailjet" aria-selected="false">Mailjet</button>
-            <button type="button" role="tab" data-tab="paiements" aria-selected="false">Paiements</button>
             <button type="button" role="tab" data-tab="journal" aria-selected="false">Journal</button>
           </div>
         </div>
-      </div>
+        <div class="tab-group">
+          <p class="tab-group-label">Le club</p>
+          <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Le club">
+            <button type="button" role="tab" data-tab="fiche" aria-selected="false">Ma structure</button>
+            <button type="button" role="tab" data-tab="sites" aria-selected="false">Sites de plongée</button>
+            <button type="button" role="tab" data-tab="types" aria-selected="false">Créneaux</button>
+            <button type="button" role="tab" data-tab="paiements" aria-selected="false">Paiements</button>
+            <button type="button" role="tab" data-tab="mailjet" aria-selected="false">Mailjet</button>
+          </div>
+        </div>
+        <div class="tab-group">
+          <p class="tab-group-label">Les membres</p>
+          <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Les membres">
+            <button type="button" role="tab" data-tab="utilisateurs" aria-selected="false">Utilisateurs</button>
+            <button type="button" role="tab" data-tab="encadrement" aria-selected="false">Pilotes et DP</button>
+          </div>
+        </div>
+      </nav>
+      <div class="admin-content">
+      <p class="admin-back"><button type="button" id="admin-back">‹ Menu</button> <b id="admin-tab-name"></b></p>
       <p id="flash" class="flash" role="status"></p>
 
       <!-- ============ Tableau de bord (super administrateur) ============ -->
@@ -1005,7 +1019,12 @@
           <p class="hint">Reçues par le lien d'adhésion de la structure (onglet « Ma structure »). Créez le compte, ou invitez-le s'il en a déjà un dans une autre structure ; la demande est alors classée.</p>
           <div id="join-list" class="requests"></div>
         </div>
-        <form id="create-user" class="panel create-user" autocomplete="off" novalidate>
+        <div class="users-actions">
+          <button type="button" class="btn-primary" data-reveal="create-user" aria-expanded="false">Ajouter un utilisateur</button>
+          <button type="button" class="btn-secondary" data-reveal="invite-panel" aria-expanded="false">Inviter un compte existant</button>
+          <button type="button" class="btn-secondary" data-reveal="import-form" aria-expanded="false">Importer une liste</button>
+        </div>
+        <form id="create-user" class="panel create-user" autocomplete="off" novalidate hidden>
           <h2>Ajouter un utilisateur</h2>
           <div class="field">
             <label for="new-first-name">Prénom</label>
@@ -1074,7 +1093,7 @@
           <p id="create-status" class="form-status" role="status"></p>
         </form>
 
-        <section id="invite-panel" class="panel invite-panel">
+        <section id="invite-panel" class="panel invite-panel" hidden>
           <h2>Inviter un compte existant</h2>
           <p class="hint">Pour ajouter à votre structure une personne qui a déjà un compte, dans une autre structure.
             Elle reçoit une invitation et ne rejoint la structure que si elle l'accepte. Vous ne saurez pas si un compte existe à cette adresse.</p>
@@ -1102,16 +1121,17 @@
             </div>
             <p id="invite-status" class="form-status" role="status"></p>
           </form>
-          <div id="invitations-pending" hidden>
-            <h3>Invitations en attente</h3>
-            <table class="users invitations-list">
-              <thead><tr><th scope="col">Adresse e-mail</th><th scope="col">Rôle</th><th scope="col">Expire le</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-              <tbody id="invitations-body"></tbody>
-            </table>
-          </div>
         </section>
 
-        <form id="import-form" class="panel import-panel" autocomplete="off">
+        <div id="invitations-pending" class="panel" hidden>
+          <h2>Invitations en attente</h2>
+          <table class="users invitations-list">
+            <thead><tr><th scope="col">Adresse e-mail</th><th scope="col">Rôle</th><th scope="col">Expire le</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody id="invitations-body"></tbody>
+          </table>
+        </div>
+
+        <form id="import-form" class="panel import-panel" autocomplete="off" hidden>
           <div class="panel-head">
             <h2>Importer des utilisateurs depuis un fichier CSV</h2>
             <a class="btn-quiet btn-small" href="modele-import-utilisateurs.csv" download>Télécharger le modèle</a>
@@ -1221,8 +1241,7 @@
                 <tr>
                   <th scope="col" class="col-check"><input type="checkbox" id="users-check-all" aria-label="Tout cocher (comptes affichés)"></th>
                   <th scope="col">Nom</th>
-                  <th scope="col">Contact</th>
-                  <th scope="col">Structure</th>
+                  <th scope="col" data-super>Structure</th>
                   <th scope="col">Rôle</th>
                   <th scope="col">Dernière connexion</th>
                   <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -1253,6 +1272,8 @@
           <div id="inactive-list"></div>
         </div>
       </section>
+      </div>
+      </div>
     </div>
   </main>
 

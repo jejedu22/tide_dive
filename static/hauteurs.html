@@ -31,7 +31,9 @@
   <main>
     <p id="gate" class="gate" hidden></p>
 
-    <section class="controls" id="controls" hidden>
+    <button type="button" id="recap" class="search-recap" hidden><span><b></b><small></small></span><span class="recap-edit">Modifier</span></button>
+
+    <section class="controls controls-water" id="controls" aria-label="Réglages de la recherche" hidden>
       <div class="field">
         <label for="port">Port</label>
         <select id="port"></select>
@@ -49,10 +51,10 @@
         <input type="date" id="end">
       </div>
       <div class="field">
-        <label for="daylight">Lumière du jour requise</label>
+        <label for="daylight">Lumière du jour</label>
         <select id="daylight">
-          <option value="nautical">Crépuscule nautique (marge sécurité)</option>
-          <option value="civil">Lever/coucher civil (plus strict)</option>
+          <option value="nautical">Crépuscule nautique</option>
+          <option value="civil">Lever et coucher du soleil (plus strict)</option>
           <option value="none">Aucune contrainte</option>
         </select>
       </div>
@@ -67,7 +69,7 @@
           <option value="180">3 h</option>
         </select>
       </div>
-      <button id="search">Chercher les plages</button>
+      <button id="search">Chercher</button>
 
       <div class="prefs-bar" id="prefs-bar" hidden>
         <button type="button" id="prefs-save" class="btn-secondary">Enregistrer mes préférences</button>
@@ -78,7 +80,48 @@
 
     <section class="results water-results show-rdv" id="results" hidden>
       <div class="results-bar">
-        <p id="status"></p>
+        <h2 id="found" class="list-title"></h2>
+        <div class="results-tools">
+          <button type="button" id="filter-toggle" class="btn-secondary" aria-expanded="false" aria-controls="filters">Filtrer</button>
+        </div>
+      </div>
+      <p id="status" role="status"></p>
+      <!-- filtres (côté client, sur les plages déjà chargées) ; clés data-f : voir app/auth.py -->
+      <div id="filters" class="panel search-filters" hidden>
+        <label class="field">Jour
+          <select data-f="day">
+            <option value="">Tous</option>
+            <option value="off">Week-end ou férié</option>
+            <option value="weekend">Week-end</option>
+            <option value="ferie">Férié</option>
+            <option value="vacances">Vacances</option>
+            <option value="semaine">En semaine</option>
+          </select></label>
+        <div class="field c-rdv"><span class="field-label">RDV entre</span>
+          <span class="range"><input type="time" data-f="rdvMin" aria-label="RDV à partir de"><input type="time" data-f="rdvMax" aria-label="RDV jusqu'à"></span></div>
+        <label class="field">Plage
+          <select data-f="tight">
+            <option value="">Toutes</option>
+            <option value="sure">Sans « limite »</option>
+          </select></label>
+        <label class="field">Durée
+          <select data-f="durMin">
+            <option value="">Toutes</option>
+            <option value="60">1 h et plus</option>
+            <option value="90">1 h 30 et plus</option>
+            <option value="120">2 h et plus</option>
+            <option value="180">3 h et plus</option>
+            <option value="240">4 h et plus</option>
+          </select></label>
+        <div class="field"><span class="field-label">Hauteur (m)</span>
+          <span class="range"><input type="number" data-f="hMin" step="0.1" placeholder="min" aria-label="Hauteur minimale (m)"><input type="number" data-f="hMax" step="0.1" placeholder="max" aria-label="Hauteur maximale (m)"></span></div>
+        <label class="field c-pick-head">Choix
+          <select data-f="pick">
+            <option value="">Tous</option>
+            <option value="free">Non choisies</option>
+            <option value="picked">Choisies</option>
+          </select></label>
+        <button type="button" class="btn-quiet reset-filters" disabled>Effacer les filtres</button>
       </div>
       <div class="table-wrap">
         <table class="windows water">
@@ -87,61 +130,10 @@
               <th scope="col">Date</th>
               <th scope="col"><abbr title="Heure de rendez-vous : début de la plage, arrondi aux 5 minutes inférieures">RDV</abbr></th>
               <th scope="col">Plage</th>
-              <th scope="col" class="num">Durée</th>
-              <th scope="col" class="num" id="extreme-head">Hauteur max</th>
+              <th scope="col">Durée</th>
+              <th scope="col" id="extreme-head">Hauteur max</th>
               <th scope="col">De jour</th>
               <th scope="col" class="c-pick-head">Choix</th>
-            </tr>
-            <!-- filtres (côté client, sur les plages déjà chargées), comme la recherche par étale -->
-            <tr class="filters">
-              <th data-label="Jour">
-                <select data-f="day" aria-label="Filtrer par type de jour">
-                  <option value="">Tous</option>
-                  <option value="off">Week-end ou férié</option>
-                  <option value="weekend">Week-end</option>
-                  <option value="ferie">Férié</option>
-                  <option value="vacances">Vacances</option>
-                  <option value="semaine">En semaine</option>
-                </select>
-              </th>
-              <th data-label="RDV">
-                <div class="range stack">
-                  <input type="time" data-f="rdvMin" aria-label="RDV à partir de" title="RDV à partir de">
-                  <input type="time" data-f="rdvMax" aria-label="RDV jusqu'à" title="RDV jusqu'à">
-                </div>
-              </th>
-              <th data-label="Plage">
-                <select data-f="tight" aria-label="Filtrer les plages limites">
-                  <option value="">Toutes</option>
-                  <option value="sure">Sans « limite »</option>
-                </select>
-              </th>
-              <th class="num" data-label="Durée">
-                <select data-f="durMin" aria-label="Durée minimale">
-                  <option value="">Toutes</option>
-                  <option value="60">≥ 1 h</option>
-                  <option value="90">≥ 1 h 30</option>
-                  <option value="120">≥ 2 h</option>
-                  <option value="180">≥ 3 h</option>
-                  <option value="240">≥ 4 h</option>
-                </select>
-              </th>
-              <th class="num" data-label="Hauteur (m)">
-                <div class="range">
-                  <input type="number" data-f="hMin" step="0.1" placeholder="min" aria-label="Hauteur minimale (m)">
-                  <input type="number" data-f="hMax" step="0.1" placeholder="max" aria-label="Hauteur maximale (m)">
-                </div>
-              </th>
-              <th class="c-reset">
-                <button type="button" class="reset-filters" disabled>Effacer les filtres</button>
-              </th>
-              <th class="c-pick-head" data-label="Choix">
-                <select data-f="pick" aria-label="Filtrer par choix">
-                  <option value="">Tous</option>
-                  <option value="free">Non choisies</option>
-                  <option value="picked">Choisies</option>
-                </select>
-              </th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -151,6 +143,7 @@
         <span><span class="swatch swatch-weekend"></span>samedi/dimanche</span>
         <span><span class="swatch swatch-ferie"></span>jour férié</span>
         <span><span class="swatch swatch-vacances"></span>vacances scolaires</span>
+        <span><span class="swatch swatch-picked"></span>plage déjà choisie</span>
         <span><span class="tag tight-tag">limite</span> l'eau dépasse à peine la hauteur : heures incertaines</span>
       </p>
     </section>
@@ -162,6 +155,7 @@
   </footer>
 
   <script src="session.js"></script>
+  <script src="recherche.js"></script>
   <script src="hauteurs.js"></script>
 </body>
 </html>

@@ -422,7 +422,7 @@ python -m app.jobs enqueue school-holidays
 
 ## Comptes, structures et préférences
 
-L'application reste utilisable sans compte. Un compte permet d'accéder aux créneaux choisis par sa **structure** et d'**enregistrer ses préférences** : critères du formulaire (port, durée de la période, phase, coefficient max, marge, lumière) et filtres de la ligne de titre du tableau. Elles sont réappliquées à la connexion, puis une recherche est lancée automatiquement. La période est enregistrée comme une **durée** (« 13 jours à partir d'aujourd'hui »), pas comme des dates fixes. La recherche par hauteur d'eau a ses **propres préférences** (port, hauteur d'eau, durée de la période, lumière, durée minimale et filtres du tableau ; `GET`/`PUT /api/me/water-preferences`, table `user_water_preferences`). Sans préférence de port, la recherche propose le **port par défaut de la structure**, choisi par ses administrateurs dans **`/admin.html` → Créneaux**.
+L'application reste utilisable sans compte. Un compte permet d'accéder aux créneaux choisis par sa **structure** et d'**enregistrer ses préférences** : critères du formulaire (port, durée de la période, phase, coefficient max, marge, lumière) et filtres des résultats (bouton **Filtrer**). Elles sont réappliquées à la connexion, puis une recherche est lancée automatiquement. La période est enregistrée comme une **durée** (« 13 jours à partir d'aujourd'hui »), pas comme des dates fixes. La recherche par hauteur d'eau a ses **propres préférences** (port, hauteur d'eau, durée de la période, lumière, durée minimale et filtres du tableau ; `GET`/`PUT /api/me/water-preferences`, table `user_water_preferences`). Sans préférence de port, la recherche propose le **port par défaut de la structure**, choisi par ses administrateurs dans **`/admin.html` → Créneaux**.
 
 ### Structures et rôles
 
@@ -430,7 +430,7 @@ Une **structure** (club, groupe…) regroupe des comptes, sa liste de **types de
 
 | Rôle | Peut |
 |---|---|
-| **Visualisation** | voir la liste des créneaux choisis par sa structure (et les voir grisés dans la recherche) |
+| **Visualisation** | voir la liste des créneaux choisis par sa structure (et les voir en vert dans la recherche) |
 | **Administration** | en plus : choisir et retirer les créneaux de la structure, gérer ses membres (création, rôle, mot de passe, suppression), ses types de créneaux, sa fiche et ses demandes d'adhésion, voir son activité et ses statistiques |
 | **Super administrateur** | tout : structures, ports, données et tâches, comptes et types de toutes les structures. Peut aussi appartenir à une structure (il y a alors les droits d'administration) |
 
@@ -495,7 +495,7 @@ Chaque compte a une **fiche plongeur** (`app/diver.py`), qu'il remplit dans le m
 Un compte de super administrateur **se connecte sans ses droits** : tant que le **mode super administrateur** n'est pas activé, il voit les mêmes écrans et a les mêmes droits qu'un **membre de sa structure** (son rôle et ses profils dans celle-ci, comme `GET /api/auth/me` le montre : `is_admin: false`, `super_account: true`). Sans structure, il est vu comme un compte sans structure. Il ne peut pas non plus se mettre dans une structure dont il n'est pas membre.
 
 - **Activer** : bouton **Mode super admin** de l'en-tête (ou *Activer le mode super admin* dans le menu du compte). Un bandeau rouge rappelle sur toutes les pages que le mode est actif, avec **Quitter le mode super admin**. En le quittant, la session revient à une structure dont le compte est membre, et un éventuel aperçu s'arrête.
-- **Menus séparés** : sur `/admin.html`, les onglets de **Super administration** (Tableau de bord, Structures, Ports, Données et tâches, Communication, Exploitation ; toute la plateforme, filet rouge) forment un groupe distinct de ceux de l'**administration d'une structure** (Activité, Ma structure, Créneaux, Sites de plongée, Utilisateurs, Mailjet, Journal). Sans le mode, seul ce dernier groupe est visible, avec les droits du rôle du compte dans sa structure.
+- **Menus séparés** : sur `/admin.html`, les onglets de **Super administration** (Tableau de bord, Structures, Ports, Données et tâches, Communication, Exploitation ; toute la plateforme, filet rouge) forment un groupe distinct de ceux de l'**administration d'une structure** en trois groupes : **Suivi** (Activité, Journal), **Le club** (Ma structure, Sites de plongée, Créneaux, Paiements, Mailjet) et **Les membres** (Utilisateurs, Pilotes et DP). Le menu est à gauche ; sous 1200 px, il occupe son propre écran et « ‹ Menu » y ramène. Sans le mode, seul ce dernier groupe est visible, avec les droits du rôle du compte dans sa structure.
 - **Structure retrouvée** : hors mode, un super administrateur de passage dans une structure dont il n'est pas membre retrouve, à la connexion suivante, sa première structure de membre (avec son rôle et ses profils, dont Gestionnaire pour les newsletters). Le rôle dont il dispose hors mode est celui de son appartenance : à modifier dans Utilisateurs si besoin.
 - **Par session** : chaque connexion repart désactivée (changer son mot de passe ou se reconnecter aussi) ; un autre navigateur n'est pas affecté (`sessions.super_mode`, migration 25).
 - **Double authentification** : quand elle est obligatoire (`TOTP_SUPER_ADMINS`), le compte doit la mettre en place dès la connexion, et le mode ne peut pas être activé sans elle.
@@ -735,7 +735,7 @@ Politique appliquée à tout nouveau mot de passe (recommandation CNIL pour un m
 - **Invitation par e-mail** : la personne reçoit un lien (valable `INVITE_DAYS`, 7 jours) pour choisir elle-même son mot de passe ;
 - **Mot de passe provisoire** (bouton « Générer ») : à lui transmettre ; coché par défaut, il devra être changé à la première connexion. Tant que ce n'est pas fait, l'API refuse tout le reste et l'interface impose le changement.
 
-Depuis la liste, le bouton **Mot de passe…** renvoie l'invitation, envoie un lien de réinitialisation ou définit un nouveau mot de passe provisoire. Des étiquettes signalent les invitations en attente ou expirées et les mots de passe provisoires.
+Depuis la liste, **Gérer → Mot de passe…** renvoie l'invitation, envoie un lien de réinitialisation ou définit un nouveau mot de passe provisoire. Des étiquettes signalent les invitations en attente ou expirées et les mots de passe provisoires.
 
 **Mot de passe oublié** : lien dans la fenêtre de connexion. L'utilisateur saisit son identifiant ou son adresse e-mail et reçoit un **mot de passe provisoire** valable `RESET_TOKEN_MINUTES` (60 min). Il s'ajoute au mot de passe actuel sans le remplacer (une demande faite par quelqu'un d'autre ne bloque pas le compte) ; à la première connexion avec lui, il devient le mot de passe du compte et l'utilisateur doit immédiatement en choisir un nouveau. Se connecter avec l'ancien mot de passe annule le provisoire. La réponse est la même que le compte existe ou non, la recherche et l'envoi ont lieu après la réponse, et un compte ne reçoit pas plus d'un envoi toutes les 2 minutes. Un administrateur peut aussi déclencher cet envoi depuis la liste des comptes.
 
@@ -758,11 +758,11 @@ Un compte Calendive peut se connecter avec un compte Google (Gmail ou Google Wor
 - **Proposée à tous les autres comptes**, recommandée aux administrateurs de structure.
 - Activer la double authentification ferme les autres sessions du compte. La désactiver demande le mot de passe.
 - Le secret est chiffré en base par `SECRETS_KEY` quand elle est définie (sinon stocké tel quel), les codes de secours sont hachés (SHA-256).
-- Téléphone perdu : un super administrateur la retire depuis la liste des comptes (**Sécurité…**), ou en ligne de commande `python -m app.auth reset-totp <identifiant>`.
+- Téléphone perdu : un super administrateur la retire depuis la liste des comptes (**Gérer → Sécurité**), ou en ligne de commande `python -m app.auth reset-totp <identifiant>`.
 
 **Sessions** : chacun voit le nombre de ses sessions ouvertes et peut déconnecter ses autres appareils.
 
-**Super administrateur** (bouton **Sécurité…** de la liste des comptes) : **suspendre** un compte (motif facultatif ; connexion refusée — le message ne s'affiche qu'avec le bon mot de passe —, toutes ses sessions et ses liens en cours fermés, données conservées) puis le **réactiver** (`python -m app.auth unsuspend <identifiant>` en dépannage), **fermer toutes ses sessions**, réinitialiser sa double authentification, exporter ses données.
+**Super administrateur** (**Gérer → Sécurité** dans la liste des comptes) : **suspendre** un compte (motif facultatif ; connexion refusée — le message ne s'affiche qu'avec le bon mot de passe —, toutes ses sessions et ses liens en cours fermés, données conservées) puis le **réactiver** (`python -m app.auth unsuspend <identifiant>` en dépannage), **fermer toutes ses sessions**, réinitialiser sa double authentification, exporter ses données.
 
 **Doublons et fusion** : le panneau **Doublons probables** (super administrateur) regroupe les comptes de même prénom et nom (accents et casse ignorés), de même numéro de licence ou de même téléphone. **Fusionner** garde le compte coché : il reçoit les structures de l'autre (le rôle le plus élevé l'emporte), ses profils, inscriptions, préférences, abonnements calendrier, groupes d'envoi et son historique, et complète ses champs vides (téléphone, fiche plongeur, CACI le plus récent…) ; l'autre compte est supprimé. La recherche de la liste des comptes (« Toutes les structures ») porte aussi sur le numéro de licence.
 
@@ -846,9 +846,9 @@ Sécurité : mots de passe hachés avec scrypt (bibliothèque standard), session
 
 ## Créneaux choisis
 
-Un administrateur de structure peut **choisir des créneaux** pour sa structure dans le tableau de recherche : la colonne « Choix » propose une liste déroulante de **types** (ex. « Sortie bateau », « Formation N2 »). Le créneau choisi est aussitôt **grisé** dans le tableau, avec son type ; la croix annule le choix. Le filtre de la colonne permet de n'afficher que les créneaux choisis ou non choisis.
+Un administrateur de structure peut **choisir des créneaux** pour sa structure dans le tableau de recherche : la colonne « Choix » propose une liste déroulante de **types** (ex. « Sortie bateau », « Formation N2 »). Le créneau choisi est aussitôt **en vert** dans le tableau, avec son type ; la croix annule le choix. Le filtre « Choix » permet de n'afficher que les créneaux choisis ou non choisis.
 
-Les membres en visualisation voient les créneaux déjà choisis grisés, avec leur type, sans pouvoir les modifier.
+Les membres en visualisation voient les créneaux déjà choisis en vert, avec leur type, sans pouvoir les modifier.
 
 La page **`/mes-creneaux.html`** (« Créneaux » dans le menu) montre la prochaine plongée du membre, la semaine ou le mois, puis la liste à venir ; filtres (type, mes inscriptions, places libres, créneaux passés) et export Excel derrière **Filtrer**. Chaque créneau s'ouvre dans sa **fiche** : courbe de marée du jour (étales de `GET /api/ports/{id}/tides`, reliées par une sinusoïde ; pas de courbe s'il manque une étale), météo, inscrits, et les actions selon les droits ; en administration, changement de type et retrait (le créneau redevient disponible dans la recherche).
 
@@ -893,7 +893,7 @@ Le bouton **Annuler** de chaque créneau à venir (page *Créneaux choisis* ; ad
 
 ### Choisir tous les créneaux affichés
 
-Dans la recherche, un administrateur de la structure peut **choisir d'un coup tous les créneaux affichés** : bouton **« Choisir les N créneaux affichés… »** au-dessus du tableau. Les **filtres de colonnes comptent** : on filtre d'abord (ex. étale PM, coefficient ≤ 80, RDV après 9 h), puis on choisit ce qui reste.
+Dans la recherche, un administrateur de la structure peut **choisir d'un coup tous les créneaux affichés** : bouton **« Choisir les N créneaux affichés… »** au-dessus du tableau. Les **filtres comptent** : on filtre d'abord (ex. étale PM, coefficient ≤ 80, RDV après 9 h), puis on choisit ce qui reste.
 
 - Une fenêtre récapitule la période et le nombre de créneaux, puis demande le **type** (le même pour tous) et un **intitulé** facultatif commun.
 - Sont **ignorées** : les étales déjà choisies par la structure (pas de doublon) et celles d'une plage d'indisponibilité. La fenêtre les compte, le serveur les écarte de toute façon.
@@ -942,7 +942,7 @@ Le créneau apparaît avec les autres, marqué **Perso**, sans étale, hauteur n
 
 ### Export Excel
 
-La recherche et la page des créneaux choisis ont un bouton **« Exporter en Excel »** : il télécharge un fichier `.xlsx` des créneaux **affichés**, filtres compris (filtres de colonnes dans la recherche ; type, « mes inscriptions » et créneaux passés dans les créneaux choisis). Dates, heures, hauteurs et coefficients y sont de vraies valeurs Excel, triables et filtrables ; l'en-tête est figé et porte un filtre automatique. Le fichier est généré dans le navigateur (`static/xlsx-export.js`, sans dépendance ni appel serveur).
+La recherche et la page des créneaux choisis ont un bouton **« Exporter en Excel »** : il télécharge un fichier `.xlsx` des créneaux **affichés**, filtres compris (bouton « Filtrer » dans la recherche ; type, « mes inscriptions » et créneaux passés dans les créneaux choisis). Dates, heures, hauteurs et coefficients y sont de vraies valeurs Excel, triables et filtrables ; l'en-tête est figé et porte un filtre automatique. Le fichier est généré dans le navigateur (`static/xlsx-export.js`, sans dépendance ni appel serveur).
 
 ### Agenda du téléphone (Android, iPhone)
 
