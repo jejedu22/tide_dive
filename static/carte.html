@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Calendive">
 </head>
-<body>
+<body class="map-body">
   <header>
     <div class="brand">
       <a class="logo" href="./" title="Calendive — accueil">
@@ -29,23 +29,35 @@
     <nav class="account" id="account" aria-label="Compte"></nav>
   </header>
 
-  <main>
-    <section class="panel map-panel">
+  <main class="map-main">
+    <section class="map-stage" aria-label="Carte">
+      <div id="days" class="map-days" hidden>
+        <p id="days-title">Choisir un jour</p>
+        <div id="days-list" role="group" aria-labelledby="days-title"></div>
+      </div>
       <div id="map" class="map map-page" role="region" aria-label="Carte des ports et des sites de plongée"></div>
+    </section>
+    <div class="map-side">
+      <p id="status" role="status"></p>
+      <section id="sites" hidden>
+        <h2 id="sites-title" class="map-title"></h2>
+        <p id="sites-sub" class="map-sub" aria-live="polite"></p>
+        <ol id="site-list" class="site-list"></ol>
+        <p id="other-slots" class="map-note" hidden></p>
+        <details id="week" class="map-fold" hidden>
+          <summary>Comparer toute la semaine</summary>
+          <div class="table-wrap"><table id="clarity-table" class="clarity-table"></table></div>
+          <p class="map-note clarity-key"><span><b class="clarity-good">✓</b> favorable</span> <span><b class="clarity-unsure">~</b> incertain</span> <span><b class="clarity-risk">!</b> risque trouble</span></p>
+        </details>
+        <p id="clarity-note" class="map-note" hidden>Estimation d'après la houle des derniers jours et la marée. Ce n'est ni une mesure, ni une visibilité en mètres : un jour « favorable » peut être trouble, et les derniers jours sont moins sûrs. Le classement tient aussi compte de la clarté habituelle de chaque site. <span id="clarity-source"></span></p>
+      </section>
+      <p id="no-sites" class="map-note" hidden></p>
+      <details id="ports" class="map-fold">
+        <summary>Ports</summary>
+        <div id="places" class="map-places"></div>
+      </details>
       <div id="map-legend"></div>
-      <p id="status" class="muted" role="status"></p>
-    </section>
-    <section id="clarity" class="panel" hidden>
-      <h2>Clarté de l'eau attendue</h2>
-      <p class="hint">Tendance pour choisir un site et un jour, du plus prometteur au moins bon. Touchez un jour pour classer les sites ce jour-là, une case pour en voir la raison.</p>
-      <div class="table-wrap"><table id="clarity-table" class="clarity-table"></table></div>
-      <p id="clarity-detail" class="clarity-detail" role="status"></p>
-      <p class="hint">Estimation d'après la houle des derniers jours, comparée à la normale de la saison, et la marée. Ce n'est ni une mesure, ni une visibilité en mètres : un jour « favorable » peut être trouble, et la fin de période est moins sûre. <span id="clarity-source"></span></p>
-    </section>
-    <section class="panel">
-      <h2>Ports et sites</h2>
-      <div id="places" class="map-places"></div>
-    </section>
+    </div>
   </main>
 
   <footer>

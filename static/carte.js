@@ -45,14 +45,49 @@ const Carte = (() => {
     return v === "photo" || v === "marine" ? v : "plan";
   }
 
+  // Fond en trois boutons, et le balisage (page Carte) : plus lisible que le menu déroulant de Leaflet
+  function switcher(map, layers, seamarks) {
+    const control = L.control({ position: "topleft" });
+    control.onAdd = () => {
+      const el = L.DomUtil.create("div", "map-switch");
+      el.setAttribute("role", "group");
+      el.setAttribute("aria-label", "Fond de carte");
+      el.innerHTML = [["plan", "Plan"], ["marine", "Marine"], ["photo", "Photo"], ["balisage", "Balisage"]]
+        .map(([k, label]) => `<button type="button" data-layer="${k}">${label}</button>`).join("");
+      const sync = () => el.querySelectorAll("button").forEach(b => {
+        b.setAttribute("aria-pressed", String(map.hasLayer(b.dataset.layer === "balisage" ? seamarks : layers[b.dataset.layer])));
+      });
+      L.DomEvent.disableClickPropagation(el);
+      el.addEventListener("click", e => {
+        const key = e.target.closest("button")?.dataset.layer;
+        if (key === "balisage") {
+          const on = !map.hasLayer(seamarks);
+          if (on) seamarks.addTo(map); else seamarks.remove();
+          write(SEAMARKS_KEY, on ? "1" : "0");
+        } else if (key) {
+          for (const k of Object.keys(layers)) if (k !== key) layers[k].remove();
+          layers[key].addTo(map);
+          write(LAYER_KEY, key);
+        }
+        sync();
+      });
+      sync();
+      return el;
+    };
+    control.addTo(map);
+  }
+
   // Carte dans el ; molette désactivée tant qu'on n'a pas cliqué dessus (la page reste défilable)
-  function create(el, { center = [48.6, -3.2], zoom = 8 } = {}) {
-    const map = L.map(el, { scrollWheelZoom: false }).setView(center, zoom);
+  function create(el, { center = [48.6, -3.2], zoom = 8, buttons = false } = {}) {
+    const map = L.map(el, { scrollWheelZoom: false, zoomControl: !buttons }).setView(center, zoom);
     const layers = baseLayers();
     const seamarks = seamarksLayer();
     layers[savedLayer()].addTo(map);
     if (read(SEAMARKS_KEY) === "1") seamarks.addTo(map);
-    L.control.layers(
+    if (buttons) {
+      switcher(map, layers, seamarks);
+      L.control.zoom({ position: "topright" }).addTo(map);
+    } else L.control.layers(
       { "Plan (OpenStreetMap)": layers.plan, "Carte marine (Shom/IGN)": layers.marine, "Photo aérienne (IGN)": layers.photo },
       { "Balisage (OpenSeaMap)": seamarks },
       { position: "topright" }).addTo(map);
@@ -91,12 +126,10 @@ const Carte = (() => {
   // Carte affichée dans un élément d'abord caché (dialogue) : Leaflet doit recalculer sa taille
   const refresh = map => setTimeout(() => map.invalidateSize(), 0);
 
-  const legend = () => `
-    <p class="map-legend">
-      <span><i style="background:${COLORS.port}"></i>port</span>
-      <span><i style="background:${COLORS.current}"></i>site avec courant</span>
-      <span><i style="background:${COLORS.site}"></i>site sans courant</span>
-    </p>`;
+  const SITE_LEGEND = [[COLORS.current, "site avec courant"], [COLORS.site, "site sans courant"]];
+  const legend = (items = SITE_LEGEND) => `
+    <p class="map-legend">${[[COLORS.port, "port"], ...items].map(([c, label]) =>
+      `<span><i style="background:${c}"></i>${label}</span>`).join("")}</p>`;
 
   return { create, portMarker, siteMarker, fit, refresh, legend, esc, COLORS };
 })();
