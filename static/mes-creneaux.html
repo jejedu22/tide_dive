@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>Créneaux choisis — Calendive</title>
+<title>Créneaux — Calendive</title>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -22,7 +22,7 @@
         <span class="wordmark">calen<span>dive</span></span>
       </a>
       <div class="brand-text">
-        <h1>Créneaux choisis <span id="structure-name" class="h1-sub"></span></h1>
+        <h1>Créneaux <span id="structure-name" class="h1-sub"></span></h1>
         <p class="subtitle"><a href="index.html">Retour à la recherche de créneaux</a></p>
       </div>
     </div>
@@ -33,36 +33,40 @@
     <p id="gate" class="gate" hidden></p>
 
     <section id="picks" class="results" hidden>
-      <div id="home-panel" class="panel home-panel" hidden></div>
-      <div class="panel picks-bar">
+      <section id="hero" class="slot-hero" aria-label="Prochaine plongée" hidden></section>
+      <div id="page-actions" class="page-actions" hidden>
+        <button type="button" id="filter-toggle" class="btn-secondary" aria-expanded="false" aria-controls="filters">Filtrer<span id="filter-count"></span></button>
+        <button type="button" id="add-custom" class="btn-primary" hidden
+                title="Ajouter un créneau en dehors des étales proposées par la recherche">Ajouter un créneau</button>
+      </div>
+      <div id="filters" class="panel picks-bar" hidden>
         <label>Type
           <select id="type-filter"><option value="">Tous les types</option></select>
         </label>
-        <label class="check"><input type="checkbox" id="only-mine"> Seulement mes inscriptions</label>
-        <label class="check"><input type="checkbox" id="show-past"> Afficher les créneaux passés</label>
-        <div class="picks-actions">
-          <button type="button" id="add-custom" class="btn-primary btn-small" hidden
-                  title="Ajouter un créneau en dehors des étales proposées par la recherche">+ Créneau personnalisé</button>
-          <button type="button" id="export-xlsx" class="btn-secondary btn-small btn-export"
-                  title="Télécharger les créneaux affichés (filtres compris) au format Excel">Exporter en Excel</button>
-          <div class="view-switch" role="group" aria-label="Affichage">
-            <button type="button" data-view="cal" aria-pressed="true">Calendrier</button>
-            <button type="button" data-view="list" aria-pressed="false">Liste</button>
-          </div>
-        </div>
+        <label class="check"><input type="checkbox" id="only-mine"> Mes inscriptions</label>
+        <label class="check"><input type="checkbox" id="free-only"> Places libres</label>
+        <label class="check"><input type="checkbox" id="show-past"> Créneaux passés</label>
+        <button type="button" id="export-xlsx" class="btn-secondary btn-export"
+                title="Télécharger les créneaux affichés (filtres compris) au format Excel">Exporter en Excel</button>
       </div>
       <p id="status" role="status"></p>
       <div id="unav-note" class="unav-note" hidden></div>
       <div id="caci-note" class="unav-note caci-note" hidden></div>
       <p id="picks-empty" class="panel picks-empty" hidden></p>
 
-      <div id="cal-view" class="cal" hidden>
+      <section id="cal-view" class="cal" aria-labelledby="cal-title" hidden>
         <div class="cal-head">
-          <button type="button" class="cal-nav" data-cal="prev" aria-label="Mois précédent">‹</button>
           <h2 id="cal-title" class="cal-title"></h2>
-          <button type="button" class="cal-nav" data-cal="next" aria-label="Mois suivant">›</button>
           <span id="cal-count" class="cal-count"></span>
-          <button type="button" class="btn-quiet btn-small cal-today" data-cal="today">Aujourd'hui</button>
+          <div class="cal-moves">
+            <button type="button" class="cal-nav" data-cal="prev">‹</button>
+            <button type="button" class="btn-quiet cal-today" data-cal="today">Aujourd'hui</button>
+            <button type="button" class="cal-nav" data-cal="next">›</button>
+          </div>
+          <div class="view-switch" role="group" aria-label="Affichage">
+            <button type="button" data-view="week" aria-pressed="true">Semaine</button>
+            <button type="button" data-view="month" aria-pressed="false">Mois</button>
+          </div>
         </div>
         <div class="cal-weekdays" aria-hidden="true">
           <span>lun.</span><span>mar.</span><span>mer.</span><span>jeu.</span><span>ven.</span><span>sam.</span><span>dim.</span>
@@ -73,35 +77,25 @@
           <span><span class="swatch swatch-vacances"></span>vacances scolaires</span>
           <span><span class="swatch swatch-weekend"></span>samedi/dimanche</span>
         </p>
-        <div id="day-panel" class="day-panel"></div>
-      </div>
+        <div id="day-panel" class="day-panel" hidden></div>
+      </section>
 
-      <div id="list-view" hidden>
-        <div class="table-wrap" id="table-wrap">
-          <table class="windows picks">
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col"><abbr class="rdv-abbr" title="Heure de rendez-vous">RDV</abbr></th>
-                <th scope="col">Port</th>
-                <th scope="col"><abbr title="Étale de pleine mer (PM) ou de basse mer (BM)">Étale</abbr></th>
-                <th scope="col" class="num"><abbr title="Hauteur d'eau à l'étale, en mètres">H (m)</abbr></th>
-                <th scope="col" class="num"><abbr title="Coefficient de marée (indicatif)">Coef</abbr></th>
-                <th scope="col">Type</th>
-                <th scope="col">Inscrits</th>
-                <th scope="col">Choisi par</th>
-                <th scope="col" class="c-actions"><span class="visually-hidden">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody id="picks-body"></tbody>
-          </table>
+      <section id="list-view" aria-labelledby="list-title" hidden>
+        <div class="list-head">
+          <h2 id="list-title" class="list-title">À venir <span id="list-count" class="cal-count"></span></h2>
+          <button type="button" id="logbook" class="btn-quiet">Mon carnet de plongées</button>
         </div>
-        <div id="list-cards" class="list-cards" hidden></div>
-      </div>
+        <div id="slot-list"></div>
+      </section>
       <p class="hint" id="picks-hint"></p>
       <aside id="structure-card" class="panel structure-card" aria-label="Votre structure" hidden></aside>
     </section>
   </main>
+
+  <dialog id="fiche" class="fiche" aria-labelledby="fiche-title">
+    <div id="fiche-body" class="fiche-body"></div>
+    <p id="fiche-status" class="fiche-status" role="status"></p>
+  </dialog>
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="session.js"></script>

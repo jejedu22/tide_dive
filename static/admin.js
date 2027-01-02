@@ -743,7 +743,7 @@ $("stats-months").addEventListener("change", () => loadStats());
 const fmtDayShort = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short" });
 const dayLabel = iso => fmtDayShort.format(new Date(`${iso}T12:00:00`));
 const pct = r => (r == null ? "—" : `${Math.round(r * 100)} %`);
-const picksLink = `<a href="/mes-creneaux.html">Créneaux choisis</a>`;
+const picksLink = `<a href="/mes-creneaux.html">Créneaux</a>`;
 
 function homeSlot(s, extra = "") {
   const places = s.max_registrations == null ? `${s.registrations} inscrit(s)` : `${Math.min(s.registrations, s.max_registrations)}/${s.max_registrations}`;
@@ -2913,7 +2913,7 @@ function showOverlapping(u, overlapping) {
   }).join("");
   unavStatus.innerHTML = `<div class="unav-warning">
       <p><strong>Indisponibilité enregistrée (${esc(u.label)}), mais ${overlapping.length} créneau(x) déjà choisi(s) s'y trouvent.</strong>
-      Ils sont conservés, inscrits compris ; retirez-les depuis <a href="mes-creneaux.html">Créneaux choisis</a> si besoin.</p>
+      Ils sont conservés, inscrits compris ; retirez-les depuis la page <a href="mes-creneaux.html">Créneaux</a> si besoin.</p>
       <ul>${items}</ul>
     </div>`;
 }

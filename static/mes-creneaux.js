@@ -1,4 +1,4 @@
-// « Créneaux choisis » : créneaux choisis par la structure de l'utilisateur.
+// Page « Créneaux » : créneaux choisis par la structure de l'utilisateur.
 // Tout membre : s'inscrire / se désinscrire sur un créneau à venir, dans les
 // délais fixés par la structure (le serveur fait foi).
 // Administration de la structure : en plus, changer le type, retirer un
@@ -7,17 +7,20 @@
 // Administration ou profil « Inscriptions » : inscrire d'autres membres et
 // retirer leur inscription, délais non compris.
 //
-// Deux affichages, mémorisés dans le navigateur :
-//  - Calendrier : grille du mois + fiches des créneaux du jour sélectionné ;
-//  - Liste : tableau sur grand écran, fiches groupées par jour sur mobile.
-// Chaque créneau affiché porte data-id : un seul affichage est rendu à la fois.
+// De haut en bas : ma prochaine plongée, la semaine ou le mois (choix mémorisé dans le navigateur), puis la liste à
+// venir. Chaque créneau s'ouvre dans sa fiche (fenêtre), où se trouvent les inscrits et toutes les actions ;
+// son adresse (#creneau-<id>) se partage, et le bouton « retour » du téléphone la referme.
+// Une ligne de la liste et la fiche portent data-id : les actions marchent depuis l'une comme depuis l'autre.
 
 const esc = Session.esc;
 const $ = id => document.getElementById(id);
 
 const gateEl = $("gate");
 const picksEl = $("picks");
-const statusEl = $("status");
+// Messages : dans la fiche si elle est ouverte (la page est alors inerte), sinon dans la page
+const statusEl = {
+  set textContent(text) { (fiche.open ? ficheStatus : $("status")).textContent = text; },
+};
 const typeFilter = $("type-filter");
 const showPast = $("show-past");
 const onlyMine = $("only-mine");
@@ -30,11 +33,14 @@ const calTitle = $("cal-title");
 const calCount = $("cal-count");
 const calGrid = $("cal-grid");
 const dayPanel = $("day-panel");
+const listEl = $("slot-list");
+const heroEl = $("hero");
 
-const listEl = $("list-view");
-const tableWrap = $("table-wrap");
-const bodyEl = $("picks-body");
-const listCardsEl = $("list-cards");
+const fiche = $("fiche");
+const ficheBody = $("fiche-body");
+const ficheStatus = $("fiche-status");
+// actions d'un créneau : cliquées dans la liste ou dans la fiche
+const onSlots = (type, fn) => { for (const el of [picksEl, fiche]) el.addEventListener(type, fn); };
 
 const narrow = window.matchMedia("(max-width: 700px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -62,6 +68,9 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const fmtDay = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
 const fmtLong = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 const fmtLongYear = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const fmtWeekdayMonth = { format: d => `${fmtShortDay.format(d)} ${fmtShortMonth.format(d)}` };   // « sam. janv. »
+const fmtShortDay = new Intl.DateTimeFormat("fr-FR", { weekday: "short" });
+const fmtShortMonth = new Intl.DateTimeFormat("fr-FR", { month: "short" });
 const fmtMonth = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" });
 const formatDay = iso => fmtDay.format(asDate(iso));
 const formatLong = iso => fmtLong.format(asDate(iso));
@@ -78,19 +87,17 @@ const todayISO = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Pari
 
 const VIEW_KEY = "maree.creneaux.affichage";
 let view = (() => {
-  try { return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cal"; } catch { return "cal"; }
+  try { return localStorage.getItem(VIEW_KEY) === "month" ? "month" : "week"; } catch { return "week"; }
 })();
-let month = null;        // premier jour du mois affiché dans le calendrier
-let selectedDay = null;  // jour dont les créneaux sont détaillés sous le calendrier
+let period = null;        // premier jour de la semaine (un lundi) ou du mois affiché
+let selectedDay = null;   // jour actif dans la grille (clavier)
+let dayOpen = false;      // ses créneaux sont détaillés sous la grille
 
-// ---- Morceaux communs aux trois rendus ----
+// ---- Morceaux communs ----
 
-function typeCell(p) {
-  return typeSelect(p) + levelBadge(p);
-}
+const typePill = p => `<span class="type-pill" style="--type-color:${esc(p.type.color)}">${esc(p.type.label)}</span>`;
 
 function typeSelect(p) {
-  if (!canPick()) return `<span class="type-pill" style="--type-color:${esc(p.type.color)}">${esc(p.type.label)}</span>`;
   // un type désactivé reste affiché sur les choix existants, sans pouvoir être rechoisi
   const options = types.map(t =>
     `<option value="${t.id}"${t.id === p.type.id ? " selected" : ""}>${esc(t.label)}</option>`);
@@ -129,46 +136,35 @@ function payCell(p) {
 // l'administration voit qui a payé (€ : reçu)
 const paidMark = r => (r.pay_status === "paid" ? ` <span class="pay-tag paid" title="A payé sa sortie">€</span>` : "");
 
-function registrationsCell(p) {
-  const open = popFor === p.id;
-  const waiting = p.waiting_count
-    ? ` <span class="reg-wait-count" title="En file d'attente">+${p.waiting_count}</span>` : "";
-  const count = `<button type="button" class="reg-count${p.registered ? " reg-me" : ""}${p.full ? " reg-full" : ""}" data-act="show-regs"
-    aria-haspopup="true" aria-expanded="${open}" aria-controls="regs-pop"
-    title="${p.full ? "Complet. " : ""}Voir les inscrits">${placesLabel(p)}${waiting}<span class="visually-hidden"> inscrit(s)${p.full ? ", complet" : ""}${p.waiting_count ? `, ${p.waiting_count} en file d'attente` : ""}</span></button>`;
-  const mine = p.my_status === "waiting"
-    ? `<span class="reg-status reg-status-wait" title="Vous serez inscrit automatiquement si une place se libère, et prévenu par e-mail">En file d'attente (n° ${p.my_position})</span>`
-    : "";
-  const button = p.past
-    ? ""
-    : p.cancelled && !p.registered
-      ? `<span class="reg-locked" title="Ce créneau est annulé : plus d'inscription">🚫 Annulé</span>`
-    : !p.registered
-      ? !levelOk(p)
-        ? `<span class="reg-locked" title="Ce créneau demande le niveau ${esc(p.min_level.label)} au moins (votre fiche plongeur). Un encadrant peut vous inscrire.">🔒 ${esc(p.min_level.label)} requis</span>`
-        : p.can_register
-        ? `<button type="button" class="btn-primary btn-small" data-act="register"
-             title="${p.full ? "Créneau complet : vous serez placé en file d'attente. " : ""}Inscription possible jusqu'au ${formatDay(p.register_until)} inclus">${p.full ? "Rejoindre la file d'attente" : "S'inscrire"}</button>`
-        : `<span class="reg-locked" title="Inscriptions closes depuis le ${formatDay(nextDay(p.register_until))} : contactez un administrateur de la structure">🔒 Inscriptions closes</span>`
-      : p.can_unregister
-        ? `<button type="button" class="btn-quiet btn-small" data-act="unregister"
-             title="Possible jusqu'au ${formatDay(p.unregister_until)} inclus">${p.my_status === "waiting" ? "Quitter la file" : "Se désinscrire"}</button>`
-        : `<span class="reg-locked" title="Désinscription close depuis le ${formatDay(nextDay(p.unregister_until))} : contactez un administrateur de la structure">🔒 Désinscription close</span>`;
-  const others = !p.past && !p.cancelled && canRegisterOthers()
-    ? `<button type="button" class="btn-quiet btn-small" data-act="register-others" title="Inscrire d'autres membres de la structure">+ Inscrire…</button>`
-    : "";
-  const places = !p.past && !p.cancelled && canPick()
-    ? `<button type="button" class="btn-quiet btn-small" data-act="capacity" title="Nombre de places et niveau minimal de ce créneau">Places…</button>`
-    : "";
-  const marked = p.registrations.filter(r => r.attendance).length;
-  const presence = p.attendance_open && !p.cancelled && canRegisterOthers() && p.registrations.length
-    ? `<button type="button" class="btn-quiet btn-small" data-act="attendance" title="Feuille de présence : qui est venu">Présences${marked ? ` (${marked}/${p.registrations.length})` : "…"}</button>`
-    : "";
-  const note = p.registered && !p.past && !p.cancelled
-    ? `<button type="button" class="btn-quiet btn-small" data-act="my-note" title="Commentaire et covoiturage">Mon inscription…</button>` : "";
-  const car = p.carpool && (p.carpool.seats || p.carpool.needs)
-    ? `<span class="carpool-chip" title="Covoiturage : places proposées par les inscrits, et inscrits qui cherchent une place">🚗 ${p.carpool.seats} place(s)${p.carpool.needs ? ` · ${p.carpool.needs} cherche(nt)` : ""}</span>` : "";
-  return `<div class="regs">${count}${mine}${button}${payCell(p)}${note}${others}${places}${presence}${car}</div>`;
+// Mon inscription : bouton pour s'inscrire ou se désinscrire, ou pourquoi ce n'est pas possible
+function registerButton(p, size = "") {
+  if (p.past) return "";
+  if (!p.registered) {
+    if (p.cancelled) return "";
+    if (!levelOk(p)) {
+      return `<span class="reg-locked" title="Ce créneau demande le niveau ${esc(p.min_level.label)} au moins (votre fiche plongeur). Un encadrant peut vous inscrire.">🔒 ${esc(p.min_level.label)} requis</span>`;
+    }
+    return p.can_register
+      ? `<button type="button" class="${p.full ? "btn-secondary" : "btn-primary"} ${size}" data-act="register"
+           title="${p.full ? "Créneau complet : vous serez placé en file d'attente. " : ""}Inscription possible jusqu'au ${formatDay(p.register_until)} inclus">${p.full ? "Rejoindre la file" : "M'inscrire"}</button>`
+      : `<span class="reg-locked" title="Inscriptions closes depuis le ${formatDay(nextDay(p.register_until))} : contactez un administrateur de la structure">🔒 Inscriptions closes</span>`;
+  }
+  return p.can_unregister
+    ? `<button type="button" class="btn-secondary ${size}" data-act="unregister"
+         title="Possible jusqu'au ${formatDay(p.unregister_until)} inclus">${p.my_status === "waiting" ? "Quitter la file" : "Me désinscrire"}</button>`
+    : `<span class="reg-locked" title="Désinscription close depuis le ${formatDay(nextDay(p.unregister_until))} : contactez un administrateur de la structure">🔒 Désinscription close</span>`;
+}
+
+// État du créneau et de mon inscription, en étiquettes
+function stateTags(p) {
+  const tags = [];
+  if (p.my_status === "waiting") {
+    tags.push(`<span class="tag-state wait" title="Vous serez inscrit automatiquement si une place se libère, et prévenu par e-mail">File d'attente, n° ${p.my_position}</span>`);
+  } else if (p.registered) tags.push(`<span class="tag-state mine">✓ Inscrit</span>`);
+  if (!p.cancelled && p.full) {
+    tags.push(`<span class="tag-state full">Complet${p.waiting_count ? `, ${p.waiting_count} en attente` : ""}</span>`);
+  }
+  return tags.join("");
 }
 
 // Délai étale → RDV fixé par la structure (2 h par défaut) ; RDV au pas de 5 min.
@@ -185,28 +181,28 @@ function rdvTitle(p) {
 const veilleMark = p => (p.rdv.date !== p.date ? `<span class="veille" title="RDV la veille">J-1</span> ` : "");
 const pickedBy = p => (p.picked_by ? esc(p.picked_by) : `<span class="muted">compte supprimé</span>`);
 // Ajouter ce créneau au calendrier du téléphone ou de l'ordinateur (fichier .ics d'un seul créneau)
-const agendaLink = p => `<a class="btn-quiet btn-small slot-agenda" href="/api/selections/${p.id}.ics" download
+const agendaLink = p => `<a class="btn-secondary slot-agenda" href="/api/selections/${p.id}.ics" download
   title="Ajouter ce créneau à mon agenda (calendrier du téléphone ou de l'ordinateur)">${Session.icon("calendar", 15)}<span>Agenda</span></a>`;
 // Courants : la structure a au moins un site de plongée dont le courant est connu (atlas du SHOM) ; pas pour un séjour
 let hasCurrentSites = false;
 const currentsButton = p => (!p.end_date && hasCurrentSites
-  ? `<button type="button" class="btn-quiet btn-small slot-currents" data-act="currents"
+  ? `<button type="button" class="btn-secondary slot-currents" data-act="currents"
       title="Courant de marée aux sites de plongée de la structure, autour du créneau">${Session.icon("wave", 15)}<span>Courants</span></button>`
   : "");
 // Annuler (motif obligatoire : le créneau reste visible, marqué annulé) / Rétablir : créneaux à venir
 const cancelButton = p => (!canPick() || p.past ? ""
   : p.cancelled
-    ? `<button type="button" class="btn-quiet btn-small" data-act="reinstate" title="Remettre ce créneau en place : ses inscriptions sont conservées">Rétablir</button>`
-    : `<button type="button" class="btn-secondary btn-small" data-act="cancel" title="Annuler ce créneau (motif à choisir) : il reste affiché, marqué annulé, et les inscrits sont prévenus">Annuler</button>`);
+    ? `<button type="button" class="btn-quiet" data-act="reinstate" title="Remettre ce créneau en place : ses inscriptions sont conservées">Rétablir</button>`
+    : `<button type="button" class="btn-quiet" data-act="cancel" title="Annuler ce créneau (motif à choisir) : il reste affiché, marqué annulé, et les inscrits sont prévenus">Annuler</button>`);
 // Mention d'un créneau annulé : motif et précision
 const cancelledLine = p => (p.cancelled
   ? `<span class="slot-cancelled" title="Créneau annulé le ${esc(formatDay(p.cancelled.at.slice(0, 10)))}">🚫 Annulé${p.cancelled.reason ? ` : ${esc(p.cancelled.reason)}` : ""}${p.cancelled.note ? ` (${esc(p.cancelled.note)})` : ""}</span>`
   : "");
-const removeButton = () => (canPick() ? `<button type="button" class="btn-danger btn-small" data-act="remove">Retirer</button>` : "");
+const removeButton = () => (canPick() ? `<button type="button" class="btn-danger" data-act="remove">Retirer</button>` : "");
 // Modifier : créneau personnalisé (lieu, jour, heure, intitulé) ; créneau d'étale : son intitulé seulement
-const editButton = p => (canPick() && !p.cancelled ? `<button type="button" class="btn-quiet btn-small" data-act="edit"${p.custom ? "" : ` title="Intitulé : distingue les créneaux choisis sur la même étale"`}>Modifier</button>` : "");
+const editButton = p => (canPick() && !p.cancelled ? `<button type="button" class="btn-quiet" data-act="edit"${p.custom ? "" : ` title="Intitulé : distingue les créneaux choisis sur la même étale"`}>Modifier</button>` : "");
 // Dupliquer : créneau personnalisé seulement (un créneau d'étale suit la marée de son jour)
-const duplicateButton = p => (canPick() && p.custom ? `<button type="button" class="btn-quiet btn-small" data-act="duplicate" title="Copier ce créneau à un autre jour">Dupliquer…</button>` : "");
+const duplicateButton = p => (canPick() && p.custom ? `<button type="button" class="btn-quiet" data-act="duplicate" title="Copier ce créneau à un autre jour">Dupliquer…</button>` : "");
 // Météo marine indicative (Open-Meteo) des créneaux des 7 prochains jours, chargée après les créneaux
 let weatherBySel = {};
 let weatherAttribution = "";
@@ -250,16 +246,13 @@ async function loadClarity() {
 }
 
 // Partager : lien direct vers le créneau (membres de la structure, connectés)
-const shareButton = p => `<button type="button" class="btn-quiet btn-small" data-act="share" title="Copier le lien de ce créneau, pour le partager avec un membre de la structure">Partager</button>`;
+const shareButton = p => `<button type="button" class="btn-secondary" data-act="share" title="Copier le lien de ce créneau, pour le partager avec un membre de la structure">Partager</button>`;
 // Site de plongée choisi : liste déroulante (créneaux modifiables) et mention sur la fiche
-const siteLine = p => (p.site ? `<span class="slot-site" title="Site de plongée">${esc(p.site.name)}</span>` : "");
 const siteField = current => (diveSites.length ? `
       <label>Site de plongée <span class="field-hint">(facultatif)</span>
         <select name="site_id"><option value="">— aucun —</option>${diveSites.map(s =>
           `<option value="${s.id}"${s.id === current ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>` : "");
 const siteValue = form => (form.site_id?.value ? Number(form.site_id.value) : null);
-
-const noteLine = p => (p.note ? `<span class="slot-note">${esc(p.note)}</span>` : "");
 
 // Séjour sur plusieurs jours (créneau personnalisé) : dernier jour, nombre de jours, mention affichée
 const lastDay = p => p.end_date || p.date;
@@ -272,38 +265,34 @@ const spanLine = p => (p.end_date
 const waterSign = w => (w.direction === "above" ? "≥" : "≤");
 const waterMark = p => `<span class="kind water" title="${esc(`${p.water.label} : eau ${p.water.direction === "above" ? "au-dessus" : "au-dessous"} de ${fmtHeight(p.water.height_m)} m`)}">${waterSign(p.water)} ${fmtHeight(p.water.height_m)} m</span>${p.water.start} → ${p.water.end}${p.water.end_date !== p.date ? " (J+1)" : ""}`;
 
-// Étale (PM/BM et son heure), plage de hauteur d'eau, ou pastille « Perso » pour un créneau personnalisé
-const tideMark = p => (p.water ? waterMark(p) : p.custom
-  ? `<span class="kind custom" title="Créneau personnalisé, en dehors des étales proposées">Perso</span>`
-  : `<span class="kind ${p.kind}" title="Étale de ${p.kind === "PM" ? "pleine" : "basse"} mer">${p.kind}</span>${p.time}`);
+// Étale en toutes lettres
+const TIDE = { PM: "Pleine mer", BM: "Basse mer" };
 
-// Fiche d'un créneau (calendrier et liste sur mobile) : l'heure de RDV d'abord,
-// c'est elle qui compte pour venir plonger.
-function slotCard(p) {
+// Ce qui nomme le créneau : son intitulé, sinon son site, sinon le port ; le reste est dit à la suite
+const slotTitle = p => p.note || p.site?.name || p.port;
+const slotPlace = p => [p.site?.name, p.port].filter((x, i, all) => x && x !== slotTitle(p) && all.indexOf(x) === i).join(", ");
+const dutyText = p => [p.pilot && `Pilote ${p.pilot.name}`, p.dp && `DP ${p.dp.name}`].filter(Boolean).join(", ");
+
+// ---- Liste : une ligne par créneau ----
+
+function slotRow(p) {
+  const d = asDate(p.date);
+  const tide = p.water ? `${esc(p.water.label)} ${waterMark(p)}`
+    : p.kind ? `${TIDE[p.kind]} ${p.time}, coef <span class="coef ${coefClass(p.coefficient)}">${fmtCoef(p.coefficient)}</span>` : "";
+  const line = [esc(slotPlace(p)), tide, esc(dutyText(p))].filter(Boolean).join(" · ");
   return `
-    <li class="slot-card${p.past ? " past" : ""}${p.registered ? " mine" : ""}${p.cancelled ? " cancelled" : ""}" data-id="${p.id}" style="--type-color:${esc(p.type.color)}">
-      <div class="slot-head">
-        <p class="slot-rdv"><abbr title="${rdvTitle(p)}">RDV</abbr> ${veilleMark(p)}<strong>${p.rdv.time}</strong></p>
-        <p class="slot-port">${esc(p.port)}</p>
+    <li class="slot-line${p.past ? " past" : ""}${p.cancelled ? " cancelled" : ""}" data-id="${p.id}" style="--type-color:${esc(p.type.color)}">
+      <p class="sl-date"><b>${d.getDate()}</b> <span>${fmtWeekdayMonth.format(d)}</span></p>
+      <div class="sl-main">
+        <h3><button type="button" class="sl-open" data-slot="${p.id}" title="Ouvrir la fiche du créneau"><abbr title="${rdvTitle(p)}">RDV</abbr> ${veilleMark(p)}${p.rdv.time} · ${esc(slotTitle(p))}</button></h3>
+        ${line ? `<p class="sl-line">${line}</p>` : ""}
+        ${p.end_date ? `<p>${spanLine(p)}</p>` : ""}
+        ${p.cancelled ? `<p>${cancelledLine(p)}</p>` : ""}
+        <p class="sl-tags">${typePill(p)}${levelBadge(p)}${stateTags(p)}${clarityLine(p)}${weatherLine(p)}</p>
       </div>
-      ${p.cancelled ? `<p>${cancelledLine(p)}</p>` : ""}
-      ${p.note ? `<p>${noteLine(p)}</p>` : ""}
-      ${p.site ? `<p>${siteLine(p)}${clarityLine(p)}</p>` : ""}
-      ${p.pilot || p.dp ? `<p class="slot-duty">${[p.pilot && `Pilote : <strong>${esc(p.pilot.name)}</strong>`, p.dp && `DP : <strong>${esc(p.dp.name)}</strong>`].filter(Boolean).join(" · ")}</p>` : ""}
-      ${p.end_date ? `<p>${spanLine(p)}</p>` : ""}
-      ${p.water ? `<p class="slot-water">${esc(p.water.label)}</p>` : ""}
-      ${weatherLine(p) ? `<p class="slot-weather-line">${weatherLine(p)}</p>` : ""}
-      <p class="slot-tide">
-        <span>${tideMark(p)}</span>
-        ${!p.kind ? "" : `<span title="Hauteur d'eau à l'étale">${fmtHeight(p.height_m)} m</span>
-        <span title="Coefficient de marée (indicatif)">coef <span class="coef ${coefClass(p.coefficient)}">${fmtCoef(p.coefficient)}</span></span>`}
-      </p>
-      <div class="slot-row c-type">${typeCell(p)}</div>
-      <div class="slot-row">${registrationsCell(p)}</div>
-      <div class="slot-foot">
-        <span class="slot-by">${p.custom ? "Ajouté" : "Choisi"} par ${pickedBy(p)}</span>
-        <span class="slot-acts">${shareButton(p)}${agendaLink(p)}${currentsButton(p)}${editButton(p)}${duplicateButton(p)}${cancelButton(p)}${removeButton()}</span>
-      </div>
+      <p class="sl-count" title="Inscrits${p.max_registrations == null ? "" : " / places"}">${placesLabel(p)}<span>${p.max_registrations == null ? " inscrit(s)" : ""}</span></p>
+      <div class="sl-acts">${p.registered ? "" : registerButton(p)}
+        <button type="button" class="btn-secondary sl-see" data-slot="${p.id}" tabindex="-1" aria-hidden="true">Voir</button></div>
     </li>`;
 }
 
@@ -323,112 +312,242 @@ function groupByDay(list, { everyDay = false } = {}) {
   return byDay;
 }
 
-// ---- Info-bulle des inscrits (au clic sur le nombre) ----
+// ---- Courbe de marée du jour (étales du port, reliées par une sinusoïde) ----
 
-const pop = document.createElement("div");
-pop.id = "regs-pop";
-pop.className = "regs-pop";
-pop.setAttribute("role", "dialog");
-pop.setAttribute("aria-label", "Inscrits");
-pop.hidden = true;
-document.body.append(pop);
-let popFor = null;  // id du créneau affiché
-
-function popAnchor() {
-  return popFor == null ? null : picksEl.querySelector(`[data-id="${popFor}"] [data-act=show-regs]`);
+const tidesByDay = new Map();     // "port|jour" → étales de la veille au lendemain
+async function dayTides(p) {
+  if (p.port_id == null) return [];
+  const key = `${p.port_id}|${p.date}`;
+  if (!tidesByDay.has(key)) {
+    tidesByDay.set(key, Session.api(`/api/ports/${p.port_id}/tides?start=${addDays(p.date, -1)}&end=${addDays(p.date, 1)}`)
+      .then(x => x.tides).catch(() => { tidesByDay.delete(key); return []; }));
+  }
+  return tidesByDay.get(key);
 }
 
-function renderPop() {
-  const p = picks.find(x => x.id === popFor);
-  const anchor = popAnchor();
-  if (!p || !anchor) return closePop();
-  const me = Session.user.id;
-  const item = r => {
-    const mine = r.user_id === me;
-    const remove = canRegisterOthers() && !mine
-      ? `<button type="button" class="chip-remove" data-act="unregister-other" data-user="${r.user_id}"
-           title="Retirer l'inscription" aria-label="Retirer l'inscription de ${esc(r.display_name)}">×</button>`
-      : "";
-    const by = r.registered_by ? `<span class="reg-by">inscrit par ${esc(r.registered_by)}</span>` : "";
-    const rank = r.waiting ? `<span class="reg-rank">${r.position}.</span> ` : "";
-    const att = r.attendance ? ` <span class="att att-${r.attendance}">${ATTENDANCE[r.attendance]}</span>` : "";
-    const car = r.carpool === "offer" ? ` <span class="carpool-tag" title="Propose ${r.carpool_seats} place(s) en voiture">🚗 ${r.carpool_seats}</span>`
-      : r.carpool === "need" ? ` <span class="carpool-tag" title="Cherche une place en voiture">🚗 ?</span>` : "";
-    const comment = r.comment ? `<span class="reg-comment">${esc(r.comment)}</span>` : "";
-    // personne extérieure (sans compte) : marquée, avec ses coordonnées pour l'administration
-    const guest = r.guest ? ` <span class="guest-tag" title="Personne extérieure à la structure, inscrite par le lien public">extérieur</span>` : "";
-    const contact = r.contact ? `<span class="reg-comment"><a href="mailto:${esc(r.contact.email)}">${esc(r.contact.email)}</a> · <a href="tel:${esc(r.contact.phone.replace(/\s/g, ""))}">${esc(r.contact.phone)}</a></span>` : "";
-    return `<li${mine ? ` class="me"` : ""} title="${esc(r.username || "personne extérieure")}"><span>${rank}${esc(r.display_name)}${mine ? " (vous)" : ""}${guest}${paidMark(r)}${att}${car}${by}${comment}${contact}</span>${remove}</li>`;
+const minutes = (day, hhmm, ref) => Math.round((asDate(day) - asDate(ref)) / 86400e3) * 1440 + Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+// Hauteurs de 0 h à 24 h ; null si les étales ne couvrent pas la journée
+function dayCurve(tides, day) {
+  const ext = tides.filter(t => t.height_m != null).map(t => ({ m: minutes(t.date, t.time, day), h: t.height_m })).sort((a, b) => a.m - b.m);
+  if (ext.length < 2 || ext[0].m > 0 || ext.at(-1).m < 1440) return null;
+  // étale manquante dans la base : mieux vaut pas de courbe qu'une courbe fausse
+  if (ext.some((e, i) => i && e.m - ext[i - 1].m > 660)) return null;
+  const at = m => {
+    const i = Math.max(1, ext.findIndex(e => e.m >= m));
+    const a = ext[i - 1], b = ext[i];
+    return a.h + (b.h - a.h) * (1 - Math.cos(Math.PI * (m - a.m) / (b.m - a.m))) / 2;
   };
+  const hs = ext.map(e => e.h);
+  return { at, min: Math.min(...hs), max: Math.max(...hs) };
+}
+
+const CURVE_W = 720;
+function curvePath(c, height, top) {
+  const y = h => top + (c.max - h) / (c.max - c.min || 1) * (height - top - 6);
+  const pts = [];
+  for (let m = 0; m <= 1440; m += 20) pts.push(`${m / 2},${y(c.at(m)).toFixed(1)}`);
+  return { y, line: pts.join(" "), area: `M0,${height} L${pts.join(" L")} L${CURVE_W},${height} Z` };
+}
+
+// Fiche : la journée, avec l'heure du RDV et l'étale (ou la plage de hauteur d'eau)
+function curveHtml(p, tides) {
+  const c = dayCurve(tides, p.date);
+  if (!c) return "";
+  const H = 110, { y, area } = curvePath(c, H, 14);
+  const inDay = m => m >= 0 && m <= 1440;
+  const pct = m => `${(m / 14.4).toFixed(2)}%`;
+  const rdv = minutes(p.rdv.date, p.rdv.time, p.date);
+  const slack = p.kind ? minutes(p.date, p.time, p.date) : null;
+  const band = p.water ? [minutes(p.date, p.water.start, p.date), Math.min(1440, minutes(p.water.end_date, p.water.end, p.date))] : null;
+  return `<figure class="fiche-curve">
+    <div class="curve-box">
+      <svg viewBox="0 0 ${CURVE_W} ${H}" preserveAspectRatio="none" role="img" aria-label="Hauteur d'eau de la journée à ${esc(p.port)}, entre ${fmtHeight(c.min)} et ${fmtHeight(c.max)} m">
+        ${band ? `<rect class="curve-band" x="${band[0] / 2}" y="0" width="${Math.max(0, band[1] - band[0]) / 2}" height="${H}"/>` : ""}
+        <path d="${area}"/></svg>
+      ${inDay(rdv) ? `<span class="curve-rdv${rdv > 150 ? " left" : ""}" style="left:${pct(rdv)}"><b>RDV</b></span>` : ""}
+      ${slack != null ? `<span class="curve-dot" style="left:${pct(slack)};top:${(y(c.at(slack)) / H * 100).toFixed(1)}%"></span>` : ""}
+    </div>
+    <figcaption aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></figcaption>
+  </figure>`;
+}
+
+// ---- Fiche d'un créneau ----
+
+let ficheId = null;          // créneau ouvert
+let allRegs = false;         // tous les inscrits dépliés
+const REGS_MAX = 8;
+
+function registrationItem(r, p) {
+  const mine = r.user_id === Session.user.id;
+  const remove = canRegisterOthers() && !mine
+    ? `<button type="button" class="chip-remove" data-act="unregister-other" data-user="${r.user_id}"
+         title="Retirer l'inscription" aria-label="Retirer l'inscription de ${esc(r.display_name)}">×</button>` : "";
+  const duty = [p.pilot?.id === r.user_id && "Pilote", p.dp?.id === r.user_id && "DP"].filter(Boolean).join(", ");
+  const car = r.carpool === "offer" ? `🚗 propose ${plural(r.carpool_seats, "place", "places")}` : r.carpool === "need" ? "🚗 cherche une place" : "";
+  // personne extérieure (sans compte) : marquée, avec ses coordonnées pour l'administration
+  const guest = r.guest ? ` <span class="guest-tag" title="Personne extérieure à la structure, inscrite par le lien public">extérieur</span>` : "";
+  const contact = r.contact ? `<span class="reg-comment"><a href="mailto:${esc(r.contact.email)}">${esc(r.contact.email)}</a> · <a href="tel:${esc(r.contact.phone.replace(/\s/g, ""))}">${esc(r.contact.phone)}</a></span>` : "";
+  return `<li${mine ? ` class="me"` : ""} title="${esc(r.username || "personne extérieure")}">
+    <span class="reg-who">${r.waiting ? `<span class="reg-rank">${r.position}.</span> ` : ""}<b>${esc(r.display_name)}</b>${mine ? " (vous)" : ""}${guest}${paidMark(r)}${
+      r.attendance ? ` <span class="att att-${r.attendance}">${ATTENDANCE[r.attendance]}</span>` : ""}${
+      r.registered_by ? `<span class="reg-by">inscrit par ${esc(r.registered_by)}</span>` : ""}${
+      r.comment ? `<span class="reg-comment">${esc(r.comment)}</span>` : ""}${contact}</span>
+    <span class="reg-info">${[duty, car].filter(Boolean).join(", ")}</span>${remove}</li>`;
+}
+
+function registrationsBlock(p) {
   const confirmed = p.registrations.filter(r => !r.waiting);
   const waiting = p.registrations.filter(r => r.waiting);
-  const places = p.max_registrations == null ? "" : ` sur ${p.max_registrations} place(s)${p.full ? " : complet" : ""}`;
-  pop.innerHTML = `<p class="regs-pop-title">${confirmed.length} inscrit(s)${places}</p>` +
-    (confirmed.length ? `<ul>${confirmed.map(item).join("")}</ul>` : `<p class="muted">Personne pour l'instant.</p>`) +
-    (waiting.length
-      ? `<p class="regs-pop-title regs-pop-wait">File d'attente (${waiting.length})</p><ul>${waiting.map(item).join("")}</ul>`
-      : "");
-  pop.hidden = false;
-  // sous le bouton, sans déborder de la fenêtre
-  const a = anchor.getBoundingClientRect();
-  const w = pop.offsetWidth, h = pop.offsetHeight;
-  const left = Math.max(8, Math.min(a.left, window.innerWidth - w - 8));
-  const top = a.bottom + 6 + h > window.innerHeight ? a.top - h - 6 : a.bottom + 6;
-  pop.style.left = `${left}px`;
-  pop.style.top = `${Math.max(8, top)}px`;
+  const shown = allRegs || confirmed.length <= REGS_MAX + 1 ? confirmed : confirmed.slice(0, REGS_MAX);
+  const title = confirmed.length ? plural(confirmed.length, "inscrit", "inscrits") : "Aucun inscrit";
+  return `<section class="fiche-regs">
+    <h3>${title}${p.max_registrations == null ? "" : ` sur ${plural(p.max_registrations, "place", "places")}`}</h3>
+    ${confirmed.length ? `<ul class="reg-list">${shown.map(r => registrationItem(r, p)).join("")}</ul>` : ""}
+    ${shown.length < confirmed.length ? `<button type="button" class="link-button" data-act="all-regs">Voir les ${confirmed.length - shown.length} autres</button>` : ""}
+    ${waiting.length ? `<h3>File d'attente (${waiting.length})</h3><ul class="reg-list">${waiting.map(r => registrationItem(r, p)).join("")}</ul>` : ""}
+  </section>`;
 }
 
-function openPop(id) {
-  popFor = id;
-  render();      // met à jour aria-expanded
-  renderPop();
+// Administration et profils « Créneaux » et « Inscriptions »
+function manageBlock(p) {
+  const marked = p.registrations.filter(r => r.attendance).length;
+  const btn = (act, label, title) => `<button type="button" class="btn-quiet" data-act="${act}" title="${title}">${label}</button>`;
+  const open = !p.past && !p.cancelled;
+  const buttons = [
+    open && canRegisterOthers() && btn("register-others", "+ Inscrire…", "Inscrire d'autres membres de la structure"),
+    p.attendance_open && !p.cancelled && canRegisterOthers() && p.registrations.length
+      && btn("attendance", `Présences${marked ? ` (${marked}/${p.registrations.length})` : "…"}`, "Feuille de présence : qui est venu"),
+    open && canPick() && btn("capacity", "Places…", "Nombre de places et niveau minimal de ce créneau"),
+    editButton(p), duplicateButton(p), cancelButton(p), removeButton(),
+  ].filter(Boolean);
+  if (!buttons.length) return "";
+  return `<section class="fiche-manage"><h3>Gérer ce créneau</h3>
+    ${canPick() ? `<label class="c-type">Type ${typeSelect(p)}</label>` : ""}
+    <div class="manage-acts">${buttons.join("")}</div>
+  </section>`;
 }
 
-function closePop() {
-  if (popFor == null) return;
-  const anchor = popAnchor();
-  popFor = null;
-  pop.hidden = true;
-  anchor?.setAttribute("aria-expanded", "false");
+function ficheHtml(p) {
+  const facts = p.kind ? [[TIDE[p.kind], p.time], ["Hauteur", `${fmtHeight(p.height_m)} m`],
+    ["Coef", `<span title="Coefficient de marée (indicatif)">${fmtCoef(p.coefficient)}</span>`]]
+    : p.water ? [[esc(p.water.label), `${waterSign(p.water)} ${fmtHeight(p.water.height_m)} m`],
+      ["Plage", `${p.water.start} → ${p.water.end}${p.water.end_date !== p.date ? " (J+1)" : ""}`]] : [];
+  const car = p.carpool && (p.carpool.seats || p.carpool.needs)
+    ? `<span class="carpool-chip" title="Covoiturage : places proposées par les inscrits, et inscrits qui cherchent une place">🚗 ${p.carpool.seats} place(s)${p.carpool.needs ? ` · ${p.carpool.needs} cherche(nt)` : ""}</span>` : "";
+  const clarity = p.site && !p.cancelled && clarityBySite[p.site.id]?.[p.date];
+  const mine = [payCell(p), p.registered && !p.past && !p.cancelled
+    ? `<button type="button" class="btn-quiet" data-act="my-note" title="Commentaire et covoiturage">Commentaire, covoiturage…</button>` : ""].filter(Boolean).join("");
+  return `
+    <header class="fiche-head">
+      <p class="fiche-type">${esc(p.type.label)}${p.past ? " · passé" : ""}</p>
+      <h2 tabindex="-1" id="fiche-title">${cap(formatLong(p.date))}<br><abbr title="${rdvTitle(p)}">RDV</abbr> ${p.rdv.time}${
+        p.rdv.date !== p.date ? ` <small>la veille, ${esc(formatLong(p.rdv.date))}</small>` : ""}</h2>
+      <p>${esc([slotTitle(p), slotPlace(p)].filter(Boolean).join(", "))}</p>
+    </header>
+    <div class="fiche-content" data-id="${p.id}">
+      ${p.cancelled ? `<p>${cancelledLine(p)}</p>` : ""}
+      ${p.end_date ? `<p>${spanLine(p)}</p>` : ""}
+      <div data-curve></div>
+      ${facts.length ? `<dl class="fiche-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
+      <p class="sl-tags">${stateTags(p)}${levelBadge(p)}${clarityLine(p)}${weatherLine(p)}${car}</p>
+      ${clarity ? `<p class="dialog-hint">Clarté de l'eau : ${esc(clarity.reasons.join(", "))}. Tendance, pas une mesure.</p>` : ""}
+      ${dutyText(p) ? `<p class="fiche-duty">${[p.pilot && `Pilote <b>${esc(p.pilot.name)}</b>`, p.dp && `DP <b>${esc(p.dp.name)}</b>`].filter(Boolean).join(" · ")}</p>` : ""}
+      ${mine ? `<div class="manage-acts">${mine}</div>` : ""}
+      ${registrationsBlock(p)}
+      ${manageBlock(p)}
+      <p class="slot-by">${p.custom ? "Ajouté" : "Choisi"} par ${pickedBy(p)}</p>
+    </div>
+    <footer class="fiche-foot" data-id="${p.id}">${shareButton(p)}${agendaLink(p)}${currentsButton(p)}${registerButton(p)}</footer>`;
 }
+
+// (Re)dessine la fiche ouverte ; le créneau a disparu (retiré) : elle se ferme
+function renderFiche() {
+  if (ficheId == null) return;
+  const p = picks.find(x => x.id === ficheId);
+  if (!p) { closeFiche(); return; }
+  const scroll = ficheBody.querySelector(".fiche-content")?.scrollTop || 0;
+  const active = document.activeElement;      // body : le bouton cliqué, désactivé pendant l'envoi, a perdu le focus
+  const focused = fiche.open && (active === document.body || ficheBody.contains(active)) ? active.dataset.act || "title" : null;
+  ficheBody.innerHTML = ficheHtml(p);
+  ficheBody.querySelector(".fiche-content").scrollTop = scroll;
+  // le bouton cliqué a été remplacé : le clavier reste dans la fiche
+  if (focused) (ficheBody.querySelector(`[data-act="${focused}"]`) || $("fiche-title")).focus({ preventScroll: true });
+  dayTides(p).then(t => {
+    const box = ficheId === p.id && ficheBody.querySelector("[data-curve]");
+    if (box) box.innerHTML = curveHtml(p, t);
+  });
+}
+
+// L'adresse de la page suit la fiche : lien à partager, et « retour » la referme
+const ficheHash = () => Number(location.hash.match(/^#creneau-(\d+)$/)?.[1]) || null;
+let hashPushed = false;       // ouverte depuis la page : la fermer revient en arrière
+
+function openSlot(id) {
+  if (ficheHash() === id) { showSlot(id); return; }
+  hashPushed = true;
+  location.hash = `creneau-${id}`;       // → followHash
+}
+
+function showSlot(id) {
+  if (!picks.some(x => x.id === id)) {
+    statusEl.textContent = "Ce créneau n'existe plus, ou n'est pas dans votre structure.";
+    return;
+  }
+  $("status").textContent = ficheStatus.textContent = "";
+  allRegs = false;
+  ficheId = id;
+  renderFiche();
+  if (!fiche.open) fiche.showModal();
+  ficheBody.querySelector(".fiche-content").scrollTop = 0;
+  $("fiche-title").focus({ preventScroll: true });
+}
+
+function closeFiche() { if (fiche.open) fiche.close(); }
+
+fiche.addEventListener("close", () => {
+  const id = ficheId;
+  ficheId = null;
+  ficheBody.innerHTML = "";
+  if (ficheHash() != null) {
+    if (hashPushed) history.back();
+    else history.replaceState(null, "", location.pathname + location.search);
+  }
+  hashPushed = false;
+  listEl.querySelector(`.sl-open[data-slot="${id}"]`)?.focus({ preventScroll: true });
+});
+// clic à côté de la fenêtre : la ferme
+fiche.addEventListener("click", e => { if (e.target === fiche) closeFiche(); });
 
 document.addEventListener("click", e => {
-  if (popFor != null && !pop.contains(e.target) && !e.target.closest("[data-act=show-regs]")) closePop();
+  const open = e.target.closest("[data-slot]");
+  if (open && picksEl.contains(open)) openSlot(Number(open.dataset.slot));
+  if (e.target.closest("[data-act=all-regs]")) { allRegs = true; renderFiche(); }
 });
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && popFor != null) {
-    const anchor = popAnchor();
-    closePop();
-    anchor?.focus();
-  }
-});
-window.addEventListener("resize", () => closePop());
-document.addEventListener("scroll", () => closePop(), true);  // capture : aussi le défilement du tableau
 
 // ---- Filtres et résumé ----
+
+const freeOnly = $("free-only");
 
 function visiblePicks() {
   const today = todayISO();
   return picks.filter(p =>
     (showPast.checked || lastDay(p) >= today) &&
     (!onlyMine.checked || p.registered) &&
+    (!freeOnly.checked || (!p.past && !p.cancelled && !p.full)) &&
     (!typeFilter.value || String(p.type.id) === typeFilter.value));
 }
 
-// ---- Calendrier ----
+// ---- Semaine ou mois ----
 
-// Jour à détailler en arrivant sur un mois : le prochain créneau du mois,
-// sinon le premier, sinon aujourd'hui s'il en fait partie, sinon le 1er.
-// Séjour commencé avant (le mois ou aujourd'hui) : le jour le plus tardif des deux.
-function defaultDay(m, list) {
-  const today = todayISO();
-  const inMonth = list.filter(p => monthOf(p.date) <= m && monthOf(lastDay(p)) >= m);
-  const next = inMonth.find(p => lastDay(p) >= today) || inMonth[0];
-  if (next) {
-    const from = next === inMonth[0] && lastDay(next) < today ? m : (monthOf(today) === m ? today : m);
-    return next.date > from ? next.date : from;
-  }
-  return monthOf(today) === m ? today : m;
+const mondayOf = iso => addDays(iso, -((asDate(iso).getDay() + 6) % 7));
+const periodOf = iso => (view === "week" ? mondayOf(iso) : monthOf(iso));
+const fmtDayMonth = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" });
+
+function weekTitle(start) {
+  const end = addDays(start, 6);
+  const from = monthOf(start) === monthOf(end) ? asDate(start).getDate() : fmtDayMonth.format(asDate(start));
+  return `${from} au ${fmtDayMonth.format(asDate(end))}${end.slice(0, 4) === todayISO().slice(0, 4) ? "" : ` ${end.slice(0, 4)}`}`;
 }
 
 // Jours fériés et vacances scolaires du mois affiché (et des jours voisins de la grille), chargés à la demande :
@@ -447,7 +566,7 @@ function calendarDays(m) {
       .catch(() => calDays.set(m, {}))   // non bloquant : le calendrier s'affiche sans
       .finally(() => {
         calDaysPending.delete(m);
-        if (view === "cal" && month === m) render();
+        if (period && monthOf(period) === m) render();
       });
   }
   return {};
@@ -479,26 +598,32 @@ function renderUnavNote() {
 
 function renderCalendar(list) {
   const today = todayISO();
+  const week = view === "week";
   const byDay = groupByDay(list, { everyDay: true });
-  const first = asDate(month);
+  const first = asDate(period);
   const lead = (first.getDay() + 6) % 7;  // lundi en premier
-  const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const start = addDays(month, -lead);
-  const nInMonth = list.filter(p => monthOf(p.date) <= month && monthOf(lastDay(p)) >= month).length;
-  const special = calendarDays(month);
+  const start = addDays(period, -lead);
+  const nCells = week ? 7 : Math.ceil((lead + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7) * 7;
+  const end = week ? addDays(period, 6) : addDays(addMonths(period, 1), -1);
+  const n = list.filter(p => p.date <= end && lastDay(p) >= period).length;
+  const special = calendarDays(monthOf(period));
 
-  calTitle.textContent = cap(fmtMonth.format(first));
-  calCount.textContent = nInMonth ? plural(nInMonth, "créneau", "créneaux") : "aucun créneau";
+  calEl.classList.toggle("is-week", week);
+  calTitle.textContent = week ? weekTitle(period) : cap(fmtMonth.format(first));
+  calCount.textContent = n ? plural(n, "créneau", "créneaux") : "aucun créneau";
+  for (const b of calEl.querySelectorAll("button[data-cal]")) {
+    if (b.dataset.cal !== "today") b.setAttribute("aria-label", `${week ? "Semaine" : "Mois"} ${b.dataset.cal === "prev" ? "précédent" : "suivant"}${week ? "e" : ""}`);
+  }
 
   const cells = [];
-  for (let i = 0; i < Math.ceil((lead + daysInMonth) / 7) * 7; i++) {
+  for (let i = 0; i < nCells; i++) {
     const day = addDays(start, i);
     const items = byDay.get(day) || [];
     const mine = items.filter(p => p.registered).length;
     const off = unavailableOn(day).length > 0;
     const { holiday, school_holiday: vacation } = special[day] || {};
     const cls = ["cal-cell",
-      monthOf(day) !== month && "out",
+      !week && monthOf(day) !== period && "out",
       i % 7 >= 5 && "weekend",
       day < today && "is-past",
       off && "is-unavailable",
@@ -512,11 +637,13 @@ function renderCalendar(list) {
       (items.length ? `, ${plural(items.length, "créneau", "créneaux")}` : "") +
       (mine ? `, inscrit sur ${mine}` : "");
     // jours suivants d'un séjour : flèche à la place de l'heure de RDV
-    const chips = items.slice(0, 3).map(p =>
-      `<span class="cal-chip${p.registered ? " mine" : ""}${p.cancelled ? " cancelled" : ""}" title="${p.cancelled ? "Annulé" : ""}" style="--type-color:${esc(p.type.color)}"><b>${p.date === day ? p.rdv.time : "→"}</b> ${esc(p.note || p.port)}</span>`).join("") +
-      (items.length > 3 ? `<span class="cal-more">+${items.length - 3}</span>` : "");
+    const max = week ? 5 : 3;
+    const chips = items.slice(0, max).map(p =>
+      `<span class="cal-chip${p.registered ? " mine" : ""}${p.cancelled ? " cancelled" : ""}" title="${p.cancelled ? "Annulé" : ""}" data-slot="${p.id}" style="--type-color:${esc(p.type.color)}"><b>${p.date === day ? p.rdv.time : "→"}</b> ${esc(slotTitle(p))}${
+        week && (p.registered || p.full) ? `<i>${p.my_status === "waiting" ? "en file d'attente" : p.registered ? "inscrit" : "complet"}</i>` : ""}</span>`).join("") +
+      (items.length > max ? `<span class="cal-more">+${items.length - max}</span>` : "");
     cells.push(`<button type="button" class="${cls}" data-day="${day}"
-      aria-pressed="${day === selectedDay}" tabindex="${day === selectedDay ? 0 : -1}"
+      aria-pressed="${dayOpen && day === selectedDay}" tabindex="${day === selectedDay ? 0 : -1}"
       ${day === today ? `aria-current="date"` : ""} aria-label="${esc(label)}">
       <span class="cal-num" aria-hidden="true">${Number(day.slice(8))}</span>
       ${holiday ? `<span class="cal-holiday" aria-hidden="true" title="${esc(holiday)}">${esc(holiday)}</span>` : ""}
@@ -525,6 +652,8 @@ function renderCalendar(list) {
   }
   calGrid.innerHTML = cells.join("");
 
+  dayPanel.hidden = !dayOpen;
+  if (!dayOpen) { dayPanel.innerHTML = ""; return; }
   const items = byDay.get(selectedDay) || [];
   let html = `<h3 class="day-title">${cap(formatLong(selectedDay))}</h3>`;
   const sel = special[selectedDay] || {};
@@ -540,7 +669,7 @@ function renderCalendar(list) {
     if (open.length > 1) {
       html += `<p class="day-all"><button type="button" class="btn-primary btn-small" data-act="register-day" data-day="${selectedDay}">S'inscrire aux ${open.length} créneaux du jour</button></p>`;
     }
-    html += `<ul class="slot-cards">${items.map(slotCard).join("")}</ul>`;
+    html += `<ul class="slot-lines">${items.map(slotRow).join("")}</ul>`;
   } else {
     const next = list.find(p => p.date > selectedDay);
     html += `<p class="day-empty">Aucun créneau ce jour.${next
@@ -551,123 +680,86 @@ function renderCalendar(list) {
 }
 
 function selectDay(day, { focus = false, reveal = false } = {}) {
-  closePop();
   selectedDay = day;
-  month = monthOf(day);
+  dayOpen = true;
+  period = periodOf(day);
   render();
   if (focus) calGrid.querySelector(`[data-day="${day}"]`)?.focus();
-  // sur mobile, les fiches du jour sont sous la grille : on les amène à l'écran
+  // sur mobile, les créneaux du jour sont sous la grille : on les amène à l'écran
   if (reveal && narrow.matches) {
     dayPanel.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
   }
 }
 
-function goMonth(m) {
-  month = m;
-  selectedDay = defaultDay(m, visiblePicks());
-  closePop();
+// Semaine ou mois qui contient ce jour, sans rien détailler
+function goPeriod(day) {
+  const today = todayISO();
+  period = periodOf(day);
+  selectedDay = periodOf(today) === period ? today : period;
+  dayOpen = false;
   render();
 }
 
-// ---- Liste ----
+// ---- Liste à venir (et, sur demande, les créneaux passés, du plus récent au plus ancien) ----
 
-function renderTable(list) {
+const LIST_STEP = 15;
+let listMax = LIST_STEP;
+
+function renderList(list) {
   const today = todayISO();
-  if (!list.length) {
-    bodyEl.innerHTML = `<tr><td colspan="10" class="empty">Aucun créneau avec ces filtres.</td></tr>`;
-    return;
-  }
-  const rows = [];
-  for (const [day, items] of groupByDay(list)) {
-    items.forEach((p, i) => {
-      rows.push(`
-        <tr data-id="${p.id}" class="${[i === 0 ? "day-start" : "", day < today ? "past" : "", p.cancelled ? "cancelled" : ""].join(" ").trim()}">
-          ${i === 0 ? `<th scope="row" rowspan="${items.length}" class="c-date">${formatDay(day)}</th>` : ""}
-          <td class="c-rdv">${veilleMark(p)}${p.rdv.time}</td>
-          <td class="c-port">${esc(p.port)}${noteLine(p)}${spanLine(p)}${cancelledLine(p)}${weatherLine(p)}</td>
-          <td class="c-tide">${tideMark(p)}</td>
-          <td class="num">${fmtHeight(p.height_m)}</td>
-          <td class="num"><span class="coef ${coefClass(p.coefficient)}">${fmtCoef(p.coefficient)}</span></td>
-          <td class="c-type">${typeCell(p)}</td>
-          <td class="c-regs">${registrationsCell(p)}</td>
-          <td class="c-by">${pickedBy(p)}</td>
-          <td class="c-actions">${shareButton(p)}${agendaLink(p)}${currentsButton(p)}${editButton(p)}${duplicateButton(p)}${cancelButton(p)}${removeButton()}</td>
-        </tr>`);
-    });
-  }
-  bodyEl.innerHTML = rows.join("");
-}
-
-function renderListCards(list) {
-  listCardsEl.innerHTML = list.length
-    ? [...groupByDay(list)].map(([day, items]) => `
-        <section class="day-group">
-          <h3 class="day-title">${cap(formatLong(day))}</h3>
-          <ul class="slot-cards">${items.map(slotCard).join("")}</ul>
-        </section>`).join("")
-    : `<p class="day-empty">Aucun créneau avec ces filtres.</p>`;
+  const next = list.filter(p => lastDay(p) >= today);
+  const past = list.filter(p => lastDay(p) < today).reverse();
+  $("list-count").textContent = next.length ? plural(next.length, "créneau", "créneaux") : "";
+  const block = items => `<ul class="slot-lines">${items.map(slotRow).join("")}</ul>`;
+  const more = Math.max(0, next.length - listMax) + Math.max(0, past.length - listMax);
+  listEl.innerHTML = (next.length ? block(next.slice(0, listMax))
+    : `<p class="day-empty">${filterCount() ? "Aucun créneau à venir avec ces filtres." : "Aucun créneau à venir."}</p>`) +
+    (past.length ? `<h2 class="list-title">Passés</h2>${block(past.slice(0, listMax))}` : "") +
+    (more ? `<p><button type="button" class="btn-secondary" data-act="list-more">Voir plus de créneaux</button></p>` : "");
 }
 
 // ---- Rendu d'ensemble ----
 
-// ---- Accueil : mes prochains créneaux, places libres cette semaine, carnet ----
+// ---- En tête : ma prochaine plongée ; sans inscription, la prochaine où il reste de la place ----
 
-const HOME_OPEN_MAX = 6;
-
-function homeItem(p, extra = "", hidden = false) {
-  return `<li${hidden ? " hidden" : ""}><button type="button" class="home-slot" data-goto-slot="${p.id}" style="--type-color:${esc(p.type.color)}">
-    <strong>${esc(cap(formatDay(p.date)))}</strong> <span>RDV ${esc(p.rdv.time)}</span> <span>${esc(p.note || p.port)}</span>
-    <span class="type-pill" style="--type-color:${esc(p.type.color)}">${esc(p.type.label)}</span>${extra}</button></li>`;
-}
-
-function renderHome() {
-  const el = $("home-panel");
-  const today = todayISO(), week = addDays(today, 7);
-  const upcoming = picks.filter(p => lastDay(p) >= today);
-  const mine = upcoming.filter(p => p.registered).slice(0, 4);
-  // places libres : TOUS les créneaux des 7 jours où l'on peut s'inscrire (les complets n'ont que la file
-  // d'attente) ; au-delà de HOME_OPEN_MAX, les suivants se déplient
-  const open = upcoming.filter(p => !p.registered && p.date <= week && p.can_register && levelOk(p) && !p.full);
-  el.hidden = !picks.length;
-  el.innerHTML = `
-    <div class="home-cols">
-      <div><h2>Mes prochains créneaux</h2>${mine.length
-        ? `<ul class="home-list">${mine.map(p => homeItem(p, p.my_status === "waiting" ? ` <span class="reg-status reg-status-wait">file d'attente n° ${p.my_position}</span>` : "")).join("")}</ul>`
-        : `<p class="muted">Aucune inscription à venir.</p>`}</div>
-      <div><h2>Places libres cette semaine</h2>${open.length
-        ? `<ul class="home-list">${open.map((p, i) => homeItem(p, p.max_registrations
-            ? ` <span class="muted">${p.max_registrations - p.confirmed_count} place(s)</span>` : "", i >= HOME_OPEN_MAX)).join("")}</ul>
-          ${open.length > HOME_OPEN_MAX ? `<button type="button" class="btn-quiet btn-small" data-act="home-more">
-            Voir les ${open.length - HOME_OPEN_MAX} autre(s)</button>` : ""}`
-        : `<p class="muted">Rien de libre dans les 7 prochains jours.</p>`}</div>
+function renderHero() {
+  const upcoming = picks.filter(p => !p.past && !p.cancelled);
+  const mine = upcoming.filter(p => p.registered);
+  const p = mine.find(x => x.my_status !== "waiting") || mine[0]
+    || upcoming.find(x => x.can_register && levelOk(x) && !x.full);
+  heroEl.hidden = !p;
+  if (!p) { heroEl.innerHTML = ""; return; }
+  const label = !p.registered ? "Prochaine plongée avec de la place"
+    : p.my_status === "waiting" ? `En file d'attente (n° ${p.my_position})` : "Ma prochaine plongée";
+  const facts = p.kind ? [[TIDE[p.kind], p.time], ["Hauteur", `${fmtHeight(p.height_m)} m`], ["Coef", fmtCoef(p.coefficient)]] : [];
+  const others = mine.length - 1;
+  heroEl.innerHTML = `
+    <div class="hero-text" data-id="${p.id}">
+      <p class="hero-label">${label}</p>
+      <h2><button type="button" class="sl-open" data-slot="${p.id}" title="Ouvrir la fiche du créneau">${cap(formatLong(p.date))}, <span>RDV ${veilleMark(p)}${p.rdv.time}</span></button></h2>
+      <p>${esc([slotTitle(p), slotPlace(p), p.type.label].filter(Boolean).join(", "))}</p>
+      ${p.registered ? "" : `<p class="hero-act">${registerButton(p)}</p>`}
+      ${others > 0 ? `<p class="hero-act"><button type="button" class="link-button" data-act="see-mine">${plural(others, "autre inscription", "autres inscriptions")} à venir</button></p>` : ""}
     </div>
-    <p class="home-acts"><button type="button" class="btn-quiet btn-small" data-act="logbook">Mon carnet de plongées</button></p>`;
+    ${facts.length ? `<dl class="hero-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
+    <div class="hero-curve"></div>`;
+  dayTides(p).then(tides => {
+    const c = dayCurve(tides, p.date);
+    const box = heroEl.querySelector(".hero-curve");
+    if (!c || !box || heroEl.querySelector("[data-slot]")?.dataset.slot !== String(p.id)) return;
+    box.innerHTML = `<svg viewBox="0 0 ${CURVE_W} 90" preserveAspectRatio="none" aria-hidden="true"><path d="${curvePath(c, 90, 4).area}"/></svg>`;
+  });
 }
 
-// Montrer un créneau : son jour dans le calendrier, fiche mise en évidence
-function showSlot(id) {
-  const p = picks.find(x => x.id === id);
-  if (!p) { statusEl.textContent = "Ce créneau n'existe plus, ou n'est pas dans votre structure."; return; }
-  if (lastDay(p) < todayISO()) showPast.checked = true;
-  view = "cal";
-  selectDay(p.date, { reveal: true });
-  const card = picksEl.querySelector(`.slot-card[data-id="${id}"]`);
-  if (card) {
-    card.classList.add("slot-highlight");
-    card.scrollIntoView({ block: "center", behavior: reducedMotion.matches ? "auto" : "smooth" });
-  }
-}
+const filterCount = () => [typeFilter.value, onlyMine.checked, freeOnly.checked, showPast.checked].filter(Boolean).length;
 
 function render() {
-  renderHome();
   const list = visiblePicks();
-  document.querySelector(".rdv-abbr").title = rdvTitle();
-  statusEl.textContent = picks.length
-    ? `${list.length} créneau(x) affiché(s) sur ${picks.length} choisi(s).`
-    : "";
-  for (const b of picksEl.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === view));
-
   const none = !picks.length;
+  renderHero();
+  for (const b of picksEl.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === view));
+  const n = filterCount();
+  $("filter-count").textContent = n ? ` (${n})` : "";
   exportBtn.disabled = !list.length;
   addCustomBtn.hidden = !canPick();
   emptyEl.hidden = !none;
@@ -676,29 +768,15 @@ function render() {
       ? `Aucun créneau choisi pour l'instant. <a href="index.html">Chercher des créneaux</a>, puis choisissez un type dans la colonne « Choix », ou ajoutez un créneau personnalisé.`
       : "Aucun créneau choisi pour l'instant par votre structure.";
   }
-
-  const showCal = !none && view === "cal";
-  const showList = !none && view === "list";
-  const cards = showList && narrow.matches;
-  calEl.hidden = !showCal;
-  listEl.hidden = !showList;
-  tableWrap.hidden = cards;
-  listCardsEl.hidden = !cards;
-
-  // un seul affichage dans le DOM : data-id reste unique
-  calGrid.innerHTML = dayPanel.innerHTML = bodyEl.innerHTML = listCardsEl.innerHTML = "";
-  if (showCal) {
-    if (!month) { month = monthOf(todayISO()); selectedDay = defaultDay(month, list); }
+  calEl.hidden = none;
+  $("list-view").hidden = none;
+  if (!none) {
+    if (!period) { selectedDay = todayISO(); period = periodOf(selectedDay); }
     renderCalendar(list);
-  } else if (cards) {
-    renderListCards(list);
-  } else if (showList) {
-    renderTable(list);
+    renderList(list);
   }
+  renderFiche();
 }
-
-// passage mobile ↔ grand écran : la liste change de forme
-narrow.addEventListener("change", () => { closePop(); render(); });
 
 function renderTypeFilter() {
   // tous les types présents dans les choix (même désactivés) + les types actifs
@@ -735,7 +813,6 @@ async function loadStructureCard() {
 }
 
 async function load() {
-  closePop();
   loadStructureCard();
   statusEl.textContent = "Chargement…";
   // niveaux de plongeur, pour régler le niveau minimal d'un créneau (chargés une fois)
@@ -758,17 +835,22 @@ async function load() {
   loadedDay = todayISO();
   renderTypeFilter();
   renderUnavNote();
+  statusEl.textContent = "";
   render();
   followHash();
   loadWeather();
   loadClarity();
 }
 
-// Lien direct : #creneau-<id> montre ce créneau ; #carnet ouvre le carnet de plongées
+// Lien direct : #creneau-<id> ouvre la fiche de ce créneau ; #carnet ouvre le carnet de plongées
 function followHash() {
-  const m = location.hash.match(/^#creneau-(\d+)$/);
-  if (m) showSlot(Number(m[1]));
-  else if (location.hash === "#carnet") openLogbook();
+  const id = ficheHash();
+  if (id) { if (picks.length || loadedDay) showSlot(id); return; }
+  closeFiche();
+  if (location.hash === "#carnet") {
+    history.replaceState(null, "", location.pathname + location.search);   // « retour » ne le rouvre pas
+    openLogbook();
+  }
 }
 window.addEventListener("hashchange", followHash);
 
@@ -784,7 +866,7 @@ document.addEventListener("visibilitychange", () => {
 
 const holderId = el => Number(el.closest("[data-id]").dataset.id);
 
-picksEl.addEventListener("change", async e => {
+onSlots("change", async e => {
   const sel = e.target.closest("select[data-act=type]");
   if (!sel) return;
   const id = holderId(sel);
@@ -801,17 +883,11 @@ picksEl.addEventListener("change", async e => {
 });
 
 // Inscription / désinscription (soi-même), retrait d'un inscrit (administration,
-// depuis l'info-bulle), ouverture de l'info-bulle
+// depuis la fiche)
 async function onRegistrationClick(e) {
-  const toggle = e.target.closest("button[data-act=show-regs]");
-  if (toggle) {
-    const id = holderId(toggle);
-    if (popFor === id) closePop(); else openPop(id);
-    return;
-  }
   const btn = e.target.closest("button[data-act=register], button[data-act=unregister], button[data-act=unregister-other]");
   if (!btn) return;
-  const id = btn.closest("[data-id]") ? holderId(btn) : popFor;
+  const id = holderId(btn);
   const act = btn.dataset.act;
   const p = picks.find(x => x.id === id);
   if (act === "unregister-other") {
@@ -826,7 +902,9 @@ async function onRegistrationClick(e) {
     const updated = await Session.api(url, { method: act === "register" ? "POST" : "DELETE" });
     picks = picks.map(x => (x.id === id ? updated : x));
     render();
-    if (popFor === id) renderPop();
+    const me = updated.registered;
+    statusEl.textContent = act === "unregister-other" ? "Inscription retirée." : act === "unregister" ? "Vous êtes désinscrit."
+      : me && updated.my_status === "waiting" ? `Vous êtes en file d'attente (n° ${updated.my_position}).` : "Vous êtes inscrit.";
   } catch (err) {
     statusEl.textContent = `${act === "register" ? "Inscription" : "Désinscription"} impossible : ${err.message}`;
     // 404 : créneau retiré entre-temps ; 409 : passé depuis le chargement
@@ -834,10 +912,9 @@ async function onRegistrationClick(e) {
     else btn.disabled = false;
   }
 }
-picksEl.addEventListener("click", onRegistrationClick);
-pop.addEventListener("click", onRegistrationClick);
+onSlots("click", onRegistrationClick);
 
-picksEl.addEventListener("click", async e => {
+onSlots("click", async e => {
   const btn = e.target.closest("button[data-act=remove]");
   if (!btn) return;
   const id = holderId(btn);
@@ -890,7 +967,7 @@ picksEl.addEventListener("click", async e => {
 
 // ---- Payer une sortie avec HelloAsso : redirection vers la page de paiement ----
 
-picksEl.addEventListener("click", async e => {
+onSlots("click", async e => {
   const btn = e.target.closest("button[data-act=pay]");
   if (!btn) return;
   btn.disabled = true;
@@ -925,7 +1002,7 @@ async function handlePaymentReturn() {
 
 let cancelReasons = null;     // motifs proposés par la structure
 
-picksEl.addEventListener("click", async e => {
+onSlots("click", async e => {
   const btn = e.target.closest("button[data-act=cancel], button[data-act=reinstate]");
   if (!btn) return;
   const id = holderId(btn);
@@ -1027,7 +1104,6 @@ async function openRegisterOthers(p) {
       }
       picks = picks.map(x => (x.id === p.id ? updated : x));
       render();
-      if (popFor === p.id) renderPop();
       statusEl.textContent = `${plural(updated.added, "membre inscrit", "membres inscrits")}.`;
     },
   });
@@ -1048,7 +1124,7 @@ async function openRegisterOthers(p) {
   search?.focus();
 }
 
-picksEl.addEventListener("click", e => {
+onSlots("click", e => {
   const btn = e.target.closest("button[data-act=register-others]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
@@ -1084,27 +1160,18 @@ function openMyNote(p) {
   form.seats.addEventListener("focus", () => { form.querySelector("[name=carpool][value=offer]").checked = true; });
 }
 
-picksEl.addEventListener("click", e => {
+onSlots("click", e => {
   const btn = e.target.closest("button[data-act=my-note]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
   if (p) openMyNote(p);
 });
 
-// ---- Accueil, partage, plusieurs créneaux le même jour, carnet ----
+// ---- Partage, plusieurs créneaux le même jour, carnet ----
 
-$("home-panel").addEventListener("click", e => {
-  const go = e.target.closest("[data-goto-slot]");
-  if (go) showSlot(Number(go.dataset.gotoSlot));
-  if (e.target.closest("[data-act=logbook]")) openLogbook();
-  const more = e.target.closest("[data-act=home-more]");
-  if (more) {
-    more.previousElementSibling.querySelectorAll("li[hidden]").forEach(li => { li.hidden = false; });
-    more.remove();
-  }
-});
+$("logbook").addEventListener("click", () => openLogbook());
 
-picksEl.addEventListener("click", async e => {
+onSlots("click", async e => {
   const btn = e.target.closest("button[data-act=share]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
@@ -1117,7 +1184,7 @@ picksEl.addEventListener("click", async e => {
   } catch { /* partage annulé */ }
 });
 
-picksEl.addEventListener("click", async e => {
+onSlots("click", async e => {
   const btn = e.target.closest("button[data-act=register-day]");
   if (!btn) return;
   const day = btn.dataset.day;
@@ -1222,7 +1289,7 @@ function openAttendance(p) {
   });
 }
 
-picksEl.addEventListener("click", e => {
+onSlots("click", e => {
   const btn = e.target.closest("button[data-act=attendance]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
@@ -1280,7 +1347,7 @@ async function openCustomDialog(p = null) {
   const today = todayISO();
   const elsewhere = p ? p.port_id == null : !ports.length;   // « Autre lieu » : saisie libre
   const portId = p ? p.port_id : (Session.user?.structure?.default_port_id ?? ports[0]?.id);
-  const day = p ? p.date : (view === "cal" && selectedDay && selectedDay >= today ? selectedDay : today);
+  const day = p ? p.date : (dayOpen && selectedDay >= today ? selectedDay : today);
   const portOptions = ports.map(x => `<option value="${x.id}"${!elsewhere && x.id === portId ? " selected" : ""}>${esc(x.name)}</option>`);
   if (p && p.port_id != null && !ports.some(x => x.id === p.port_id)) {
     portOptions.unshift(`<option value="${p.port_id}" selected>${esc(p.port)}</option>`);
@@ -1355,7 +1422,7 @@ async function openCustomDialog(p = null) {
       picks.sort(byWhen);
       renderTypeFilter();
       // on montre le créneau là où il est
-      if (view === "cal") selectDay(saved.date); else render();
+      selectDay(saved.date);
       statusEl.textContent = p ? "Créneau modifié." : "Créneau personnalisé ajouté.";
     },
   });
@@ -1384,7 +1451,7 @@ async function openCustomDialog(p = null) {
 }
 
 addCustomBtn.addEventListener("click", () => openCustomDialog());
-picksEl.addEventListener("click", e => {
+onSlots("click", e => {
   const btn = e.target.closest("button[data-act=edit]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
@@ -1392,7 +1459,7 @@ picksEl.addEventListener("click", e => {
 });
 
 // Dupliquer un créneau personnalisé à un autre jour (même heure, lieu, type, intitulé et places ; sans les inscrits)
-picksEl.addEventListener("click", e => {
+onSlots("click", e => {
   const btn = e.target.closest("button[data-act=duplicate]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
@@ -1408,7 +1475,8 @@ picksEl.addEventListener("click", e => {
       const saved = await Session.api(`/api/selections/${p.id}/duplicate`, { method: "POST", body: { date: form.date.value } });
       picks = [...picks, saved].sort(byWhen);
       renderTypeFilter();
-      if (view === "cal") selectDay(saved.date); else render();
+      closeFiche();
+      selectDay(saved.date);
       statusEl.textContent = `Créneau dupliqué au ${formatLong(saved.date)}.`;
     },
   });
@@ -1465,7 +1533,6 @@ function openCapacityDialog(p) {
         body: { max_registrations: n, min_level: form.min_level.value || null } });
       picks = picks.map(x => (x.id === p.id ? saved : x));
       render();
-      if (popFor === p.id) renderPop();
       statusEl.textContent = n === null ? "Places illimitées." : `${n} place(s).`;
     },
   });
@@ -1487,7 +1554,7 @@ function openCapacityDialog(p) {
   show();
 }
 
-picksEl.addEventListener("click", e => {
+onSlots("click", e => {
   const btn = e.target.closest("button[data-act=capacity]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
@@ -1550,19 +1617,31 @@ picksEl.addEventListener("click", e => {
   if (viewBtn) {
     view = viewBtn.dataset.view;
     try { localStorage.setItem(VIEW_KEY, view); } catch { /* navigation privée : tant pis */ }
-    closePop();
-    render();
+    // on reste sur le jour détaillé, sinon sur la période déjà affichée
+    if (dayOpen) selectDay(selectedDay); else goPeriod(selectedDay || todayISO());
     return;
   }
   const nav = e.target.closest("button[data-cal]");
   if (nav) {
     const act = nav.dataset.cal;
-    if (act === "today") selectDay(todayISO());
-    else goMonth(addMonths(month, act === "prev" ? -1 : 1));
+    const step = act === "prev" ? -1 : 1;
+    goPeriod(act === "today" ? todayISO() : view === "week" ? addDays(period, 7 * step) : addMonths(period, step));
+    return;
+  }
+  if (e.target.closest("[data-act=list-more]")) { listMax += 2 * LIST_STEP; render(); return; }
+  if (e.target.closest("[data-act=see-mine]")) {
+    onlyMine.checked = true;
+    showFilters(true);
+    render();
+    $("list-view").scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
     return;
   }
   const cell = e.target.closest(".cal-cell");
-  if (cell) return selectDay(cell.dataset.day, { focus: true, reveal: true });
+  // sur grand écran, un clic sur un créneau de la grille ouvre sa fiche (voir data-slot)
+  if (cell && !e.target.closest("[data-slot]")) {
+    if (dayOpen && cell.dataset.day === selectedDay) { dayOpen = false; render(); calGrid.querySelector(`[data-day="${selectedDay}"]`)?.focus(); return; }
+    return selectDay(cell.dataset.day, { focus: true, reveal: true });
+  }
   const go = e.target.closest("button[data-goto]");
   if (go) selectDay(go.dataset.goto);
 });
@@ -1588,20 +1667,39 @@ calGrid.addEventListener("keydown", e => {
   selectDay(day, { focus: true });
 });
 
-typeFilter.addEventListener("change", () => { closePop(); render(); });
-showPast.addEventListener("change", () => { closePop(); render(); });
-onlyMine.addEventListener("change", () => { closePop(); render(); });
+for (const el of [typeFilter, showPast, onlyMine, freeOnly]) {
+  el.addEventListener("change", () => { listMax = LIST_STEP; render(); });
+}
+
+const filterBtn = $("filter-toggle");
+function showFilters(open) {
+  $("filters").hidden = !open;
+  filterBtn.setAttribute("aria-expanded", String(open));
+}
+filterBtn.addEventListener("click", () => showFilters($("filters").hidden));
+
+// Boutons de la page : à côté du titre sur ordinateur, au-dessus du calendrier quand l'en-tête est réduit
+const wide = window.matchMedia("(min-width: 1001px)");
+function placeActions() {
+  const acts = $("page-actions");
+  if (wide.matches) document.querySelector("header .brand").after(acts);
+  else heroEl.after(acts);
+}
+wide.addEventListener("change", placeActions);
+placeActions();
 
 Session.mountAccount($("account"));
 Session.onChange(user => {
   const member = !!user?.can.view_selections;
   picksEl.hidden = !member;
+  $("page-actions").hidden = !member;
   gateEl.hidden = member;
   $("structure-name").textContent = member ? `· ${user.structure.name}` : "";
   document.body.classList.toggle("read-only", member && !user.can.pick);
   picks = [];
   members = null;
-  month = selectedDay = null;
+  period = selectedDay = null;
+  dayOpen = false;
   if (!user) {
     gateEl.innerHTML = `Connectez-vous pour voir les créneaux choisis par votre structure. <button type="button" class="btn-primary" id="gate-login">Se connecter</button>`;
     $("gate-login").addEventListener("click", () => Session.openLogin());
@@ -1612,7 +1710,7 @@ Session.onChange(user => {
     return;
   }
   $("picks-hint").textContent = user.can.pick
-    ? "Liste commune à la structure. Les heures sont celles calculées au moment du choix. Retirer un créneau le rend de nouveau disponible dans la recherche. « + Créneau personnalisé » ajoute un créneau à l'heure de votre choix, en dehors des étales proposées."
+    ? "Liste commune à la structure. Les heures sont celles calculées au moment du choix. Retirer un créneau le rend de nouveau disponible dans la recherche. « Ajouter un créneau » crée un créneau à l'heure de votre choix, en dehors des étales proposées."
     : "Liste commune à la structure : inscrivez-vous sur les créneaux qui vous intéressent. Seuls ses administrateurs choisissent les créneaux. Les heures sont celles calculées au moment du choix." +
       (user.can.manage_registrations ? " « + Inscrire… » inscrit d'autres membres de la structure." : "");
   renderCaciNote(user);
@@ -1748,7 +1846,7 @@ async function openCurrents(p) {
   }
 }
 
-picksEl.addEventListener("click", e => {
+onSlots("click", e => {
   const btn = e.target.closest("button[data-act=currents]");
   if (!btn) return;
   const p = picks.find(x => x.id === holderId(btn));
