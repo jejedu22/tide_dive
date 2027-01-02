@@ -153,7 +153,7 @@ def refresh(port: dict, now: datetime | None = None, log=print, full: bool = Fal
     name, site = port["name"], port["api_maree_site"]
     now = now or datetime.now(timezone.utc)
     start, end = window(now)
-    segments = year_segments(start, end, set(db.years_by_port().get(port["id"], [])))
+    segments = year_segments(start, end, set(db.years_by_port(port["id"]).get(port["id"], [])))
     if not segments:
         log(f"[{name}] aucune année précalculée entre le {start:%d/%m/%Y} et le {end:%d/%m/%Y} : rien à remplacer.")
         return None

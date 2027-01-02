@@ -258,7 +258,7 @@ def recompute_years(port_id: int, model: str, created_by: str, log=print) -> lis
         log("Précalcul non relancé : niveau moyen du port non renseigné.")
         return []
     ids = []
-    for year in db.years_by_port().get(port_id, []):
+    for year in db.years_by_port(port_id).get(port_id, []):
         if year >= date.today().year:
             job_id = jobs.enqueue("precompute", {"port_id": port_id, "year": year, "model": model}, created_by)
             if job_id:

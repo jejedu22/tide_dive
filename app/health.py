@@ -8,6 +8,10 @@ tâches planifiées ont-elles réussi, la sauvegarde est-elle récente ?
     aux administrateurs quand un NOUVEAU problème grave apparaît (voir app.alerts) ;
   - une supervision externe : `python -m app.health` sort avec le code 1 s'il y a une erreur.
 
+Le contrôle de cohérence relit toutes les marées de l'année en cours et de la suivante : long sur un disque lent.
+Il est fait par la commande (chaque nuit) et son résultat enregistré ; l'administration affiche ce résultat
+(`collect(deep=False)`), les autres contrôles restant faits à l'instant.
+
 Calendrier annuel : le précalcul de l'année suivante est lancé le 15 décembre (docker/crontab).
 D'octobre à décembre on vérifie donc ses PRÉREQUIS (modèle FES présent, niveau moyen des ports
 renseigné) pour apprendre tôt qu'il échouera ; à partir du 20 décembre, l'absence de l'année
@@ -22,7 +26,7 @@ import os
 import shutil
 import sys
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import backup, calendar_fr, checks, db, jobs, tide_model
 
@@ -56,12 +60,54 @@ def _age_days(ts: str, now: datetime) -> float:
     return (now - _parse(ts)).total_seconds() / 86400
 
 
-def _data_problems(today: date) -> list[Problem]:
+CONSISTENCY_KEY = "health_consistency"      # dernier contrôle de cohérence : {"at", "errors": {"port:année": [...]}}
+CONSISTENCY_MAX_AGE = timedelta(days=3)
+
+
+def _consistency(years: list[tuple[int, int]], now: datetime) -> dict[tuple[int, int], list[str]]:
+    """Contrôle complet des années données, et enregistrement du résultat."""
+    started = datetime.now(timezone.utc).isoformat()
+    errors = {k: checks.validate_stored_year_cached(*k).errors for k in years}
+    errors = {k: e for k, e in errors.items() if e}
+    db.set_setting(CONSISTENCY_KEY, json.dumps({"at": now.isoformat(), "started": started,
+                                                "errors": {f"{p}:{y}": e for (p, y), e in errors.items()}}),
+                   now.isoformat(), "health")
+    return errors
+
+
+def _saved_consistency(now: datetime) -> tuple[dict[tuple[int, int], list[str]], list[Problem]]:
+    """Dernier résultat enregistré, sans les années recalculées depuis ; signalé s'il manque ou date."""
+    saved = json.loads(db.get_setting(CONSISTENCY_KEY) or "null")
+    if not saved:
+        return {}, [Problem(WARNING, "consistency-never", "Cohérence des marées : pas encore contrôlée (contrôle chaque nuit).")]
+    notes = []
+    if now - _parse(saved["at"]) > CONSISTENCY_MAX_AGE:
+        notes.append(Problem(WARNING, "consistency-old", "Cohérence des marées : dernier contrôle il y a "
+                                                         f"{int(_age_days(saved['at'], now))} jours (prévu chaque nuit)."))
+    computed = db.computed_at_by_port_year()
+    errors = {}
+    for key, messages in saved["errors"].items():
+        port_id, year = map(int, key.split(":"))
+        at = computed.get((port_id, year))
+        if at is None or _parse(at) <= _parse(saved["started"]):
+            errors[(port_id, year)] = messages
+    return errors, notes
+
+
+def _data_problems(now: datetime, deep: bool) -> list[Problem]:
+    today = now.date()
     out: list[Problem] = []
     ports = db.list_ports()
     year, next_year = today.year, today.year + 1
     annual = [p for p in ports if p["auto_precompute"]]
     available = {p["id"]: db.years_available(p["id"]) for p in ports}   # une fois par port
+
+    checked = [(p["id"], y) for p in ports for y in (year, next_year) if y in available[p["id"]]]
+    if deep:
+        inconsistent = _consistency(checked, now)
+    else:
+        inconsistent, notes = _saved_consistency(now)
+        out += notes if checked else []
 
     for p in ports:
         years = available[p["id"]]
@@ -73,8 +119,7 @@ def _data_problems(today: date) -> list[Problem]:
                                f"{p['name']} : l'année en cours ({year}) n'est pas calculée."))
         for y in (year, next_year):
             if y in years:
-                report = checks.validate_stored_year_cached(p["id"], y)
-                for err in report.errors:
+                for err in inconsistent.get((p["id"], y), []):
                     out.append(Problem(ERROR, f"inconsistent:{p['id']}:{y}", f"{p['name']} {y} : {err}"))
 
     # Année suivante : prérequis dès octobre, absence = erreur à partir du 20 décembre
@@ -183,10 +228,10 @@ def _system_problems(now: datetime) -> list[Problem]:
     return out
 
 
-def collect(now: datetime | None = None) -> list[Problem]:
-    """Tous les problèmes détectés, erreurs d'abord."""
+def collect(now: datetime | None = None, deep: bool = True) -> list[Problem]:
+    """Tous les problèmes détectés, erreurs d'abord. deep=False : sans relire toutes les marées (voir en tête)."""
     now = now or datetime.now(timezone.utc)
-    problems = _system_problems(now) + _job_problems(now) + _data_problems(now.date()) + _freshness_problems(now)
+    problems = _system_problems(now) + _job_problems(now) + _data_problems(now, deep) + _freshness_problems(now)
     return sorted(problems, key=lambda p: (p.level != ERROR, p.key))
 
 

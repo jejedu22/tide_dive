@@ -99,6 +99,7 @@ from .db_tides import (  # noqa: F401
     update_port,
     delete_port,
     years_by_port,
+    computed_at_by_port_year,
     models_by_port_year,
     _CALIBRATION_FIELDS,
     save_calibration,
